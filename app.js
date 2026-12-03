@@ -1,7 +1,7 @@
 'use strict';
 
 /* ============================================================
-   Grana da Casa: controle de gastos com conselheiro sincerão.
+   Controle Financeiro: gastos da casa com conselheiro sincerão.
    Tudo fica salvo no próprio aparelho (localStorage).
    ============================================================ */
 
@@ -66,6 +66,7 @@ function estadoInicial() {
     chat: [],         // { de: 'eu'|'ia', txt, quando }
     memoria: [],      // o que o conselheiro aprendeu sobre o seu jeito
     ia: { chave: '', modelo: '' },
+    dividas: [],      // parcelas e dívidas (ver dividas.js)
   };
 }
 let E;
@@ -74,7 +75,7 @@ catch { E = estadoInicial(); }
 // completa dados salvos por versões antigas do app
 function migrar() {
   const base = estadoInicial();
-  for (const k of ['chat', 'memoria', 'ia']) if (E[k] == null) E[k] = base[k];
+  for (const k of ['chat', 'memoria', 'ia', 'dividas']) if (E[k] == null) E[k] = base[k];
   for (const f of E.fixos) {
     if (f.cat || f.cartao) continue;
     if (/^mercado/i.test(f.nome)) f.cat = 'mercado';
@@ -106,10 +107,12 @@ function dadosMes(chave) {
   const gastoCat = {};
   for (const l of lanc) if (!l.cartao) gastoCat[l.cat] = (gastoCat[l.cat] || 0) + l.valor;
   const catsOrcamento = new Set(fixos.filter((f) => f.cat).map((f) => f.cat));
+  const div = Dividas.doMes(chave);
   let totalFixos = 0;
   let pendentes = 0;
   for (const f of fixos) {
-    f.gasto = f.cartao ? noCartao : f.cat ? gastoCat[f.cat] || 0 : null;
+    // parcelas de dívidas no cartão também estão dentro da fatura
+    f.gasto = f.cartao ? noCartao + div.noCartaoMes : f.cat ? gastoCat[f.cat] || 0 : null;
     if (f.valorMes == null) {
       pendentes++;
       if (f.cat) totalFixos += f.gasto;
@@ -121,11 +124,12 @@ function dadosMes(chave) {
   const temFixoCartao = fixos.some((f) => f.cartao && f.valorMes != null);
   // Compras no cartão já estão “dentro” da fatura; só contam à parte se não houver fixo de cartão
   const variaveis = lanc.filter((l) => !l.cartao && !catsOrcamento.has(l.cat)).reduce((s, l) => s + l.valor, 0)
-    + (temFixoCartao ? 0 : noCartao);
-  const total = totalFixos + variaveis;
+    + (temFixoCartao ? 0 : noCartao + div.noCartaoMes);
+  const totalDividas = div.totalMes; // parcelas fora do cartão
+  const total = totalFixos + variaveis + totalDividas;
   const porCat = {};
   for (const l of lanc) porCat[l.cat] = (porCat[l.cat] || 0) + l.valor;
-  return { fixos, lanc, noCartao, foraCartao, totalFixos, variaveis, total, pendentes, porCat };
+  return { fixos, lanc, noCartao, foraCartao, totalFixos, variaveis, totalDividas, div, total, pendentes, porCat };
 }
 
 /* ---------------- o conselheiro ---------------- */
@@ -196,6 +200,10 @@ function conselho(d) {
       ? ` E a meta de guardar ${brl(E.meta)} ainda cabe. Guarda logo no começo do mês que dói menos.`
       : ` A meta de guardar ${brl(E.meta)} já não cabe, faltam ${brl(E.meta - Math.max(sobra, 0))}.`;
   }
+  const rd = Dividas.resumo();
+  if (rd.totalDevido > 0 && Math.random() < 0.5) txt += ` Lembrando: ainda tem ${brl(rd.totalDevido)} em dívidas${rd.livreEm ? `, livre em ${Dividas.nomeMes(rd.livreEm)}` : ''}.`;
+  const venc = proximosVencimentos(3);
+  if (venc.length) txt += ` ⏰ ${venc[0].atrasada ? 'Atrasada' : venc[0].dias === 0 ? 'Vence hoje' : `Vence em ${venc[0].dias} dia${venc[0].dias > 1 ? 's' : ''}`}: ${venc[0].nome}.`;
   if (d.pendentes) txt += ` (Ah: ${d.pendentes} conta${d.pendentes > 1 ? 's' : ''} fixa${d.pendentes > 1 ? 's' : ''} sem valor. Preenche na aba Fixos para eu não te enganar.)`;
   return { txt, nivel };
 }
@@ -224,6 +232,13 @@ function render() {
   $('#r-salario').textContent = E.salario ? brl(E.salario) : 'definir';
   $('#r-fixos').textContent = brl(d.totalFixos);
   $('#r-variaveis').textContent = brl(d.variaveis) + (d.noCartao ? ` (+${brl(d.noCartao)} no cartão)` : '');
+  $('#r-dividas').textContent = brl(d.totalDividas) + (d.div.noCartaoMes ? ` (+${brl(d.div.noCartaoMes)} no cartão)` : '');
+  $('#linha-dividas').hidden = !d.totalDividas && !d.div.noCartaoMes;
+  const venc = proximosVencimentos(7);
+  $('#card-venc').hidden = !venc.length;
+  $('#lista-venc').innerHTML = venc.map((v) => `<li class="${v.atrasada ? 'atrasada' : ''}"><span>${v.tipo === 'divida' ? '💳' : '📌'}</span>
+    <div class="info"><b>${esc(v.nome)}</b><small>${v.atrasada ? `atrasada (dia ${v.dia})` : v.dias === 0 ? 'vence hoje' : v.dias === 1 ? 'vence amanhã' : `vence dia ${v.dia}`}</small></div>
+    <span class="valor">${v.valor != null ? brl(v.valor) : ''}</span></li>`).join('');
   const sobra = (E.salario || 0) - d.total;
   $('#r-sobra').textContent = E.salario ? brl(sobra) : '—';
   $('#r-sobra').classList.toggle('negativo', E.salario && sobra < 0);
@@ -256,6 +271,15 @@ function render() {
       <button class="valor ${f.valorMes == null ? 'definir' : ''}" data-ajustar="${f.id}">${f.valorMes == null ? 'definir' : brl(f.valorMes)}</button>
     </li>`).join('');
 
+  // parcelas do mês
+  $('#lista-div-mes').innerHTML = d.div.ativas.length ? d.div.ativas.map((i) => `
+    <li class="${i.paga ? 'pago' : ''}">
+      ${i.dv.cartao ? '<span>💳</span>' : `<input type="checkbox" data-pagar-div="${i.dv.id}" data-mes="${chave}" ${i.paga ? 'checked' : ''} aria-label="Paga">`}
+      <div class="info"><b>${esc(i.dv.nome)}</b><small>parcela ${i.parcela} de ${i.dv.totalParcelas}${i.dv.cartao ? ' · na fatura do cartão' : ''}</small></div>
+      <span class="valor">${brl(i.valorMes)}</span></li>`).join('') : '<li class="vazio">Nenhuma parcela neste mês.</li>';
+
+  Dividas.render();
+
   // por categoria
   const maxCat = Math.max(1, ...Object.values(d.porCat));
   const cats = CATEGORIAS.filter((c) => d.porCat[c.id]).sort((a, b) => d.porCat[b.id] - d.porCat[a.id]);
@@ -267,6 +291,7 @@ function render() {
   // modelo de fixos
   $('#lista-fixos').innerHTML = E.fixos.map((f) => `
     <li><div class="info"><b>${esc(f.nome)}</b>${f.cartao ? '<small>Fatura do cartão: compras lançadas “no cartão” entram aqui</small>' : f.cat ? '<small>Orçamento: os lançamentos dessa categoria entram aqui</small>' : ''}</div>
+      <button class="dia" data-dia-fixo="${f.id}">${f.dia ? `dia ${f.dia}` : 'vence?'}</button>
       <button class="valor ${f.valor == null ? 'definir' : ''}" data-editar="${f.id}">${f.valor == null ? 'definir' : brl(f.valor)}</button>
       <button class="x" data-remover-fixo="${f.id}" aria-label="Remover">×</button></li>`).join('');
 }
@@ -364,6 +389,14 @@ document.body.addEventListener('click', (ev) => {
     if (Number.isNaN(v)) { toast('Não entendi esse número.'); return; }
     f.valor = v;
     salvar(); render();
+  } else if (t.dataset.diaFixo) {
+    const f = E.fixos.find((x) => x.id === t.dataset.diaFixo);
+    const r = prompt(`${f.nome}: vence todo dia… (1 a 31, vazio para tirar)`, f.dia ?? '');
+    if (r === null) return;
+    const dia = parseInt(r, 10);
+    if (r.trim() && !(dia >= 1 && dia <= 31)) { toast('Dia inválido. Calendário tem de 1 a 31, pelo menos por enquanto.'); return; }
+    if (r.trim()) f.dia = dia; else delete f.dia;
+    salvar(); render();
   } else if (t.dataset.removerFixo) {
     const f = E.fixos.find((x) => x.id === t.dataset.removerFixo);
     if (!confirm(`Remover “${f.nome}” dos gastos fixos?`)) return;
@@ -447,7 +480,7 @@ $('#b-import').onchange = async (ev) => {
     migrar(); salvar(); preencherAjustes(); render();
     toast('Backup restaurado. Tudo de volta, inclusive as culpas.');
   } catch {
-    toast('Esse arquivo não parece um backup do Grana da Casa.');
+    toast('Esse arquivo não parece um backup do Controle Financeiro.');
   } finally {
     ev.target.value = '';
   }
@@ -459,7 +492,29 @@ $('#b-zerar').onclick = () => {
   toast('Tudo zerado. Vida nova, finanças novas.');
 };
 
+/* ---------------- vencimentos ---------------- */
+// contas fixas e parcelas (fora do cartão) não pagas que vencem nos próximos `dias` dias, ou já atrasadas
+function proximosVencimentos(dias = 7) {
+  const hoje = new Date();
+  const chave = chaveMes(hoje);
+  const d = dadosMes(chave);
+  const fimDoMes = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate();
+  const lista = [];
+  const add = (tipo, nome, dia, valor) => {
+    const diaReal = Math.min(dia, fimDoMes);
+    const falta = diaReal - hoje.getDate();
+    if (falta <= dias) lista.push({ tipo, nome, dia: diaReal, valor, dias: Math.max(falta, 0), atrasada: falta < 0 });
+  };
+  for (const f of d.fixos) if (f.dia && !f.pago && !f.cat) add('fixo', f.nome, f.dia, f.valorMes);
+  for (const i of d.div.ativas) if (i.dv.dia && !i.paga && !i.dv.cartao) add('divida', i.dv.nome, i.dv.dia, i.valorMes);
+  return lista.sort((a, b) => a.dia - b.dia);
+}
+
+window.salvarApp = () => salvar();
+window.renderApp = () => render();
+
 /* ---------------- início ---------------- */
+Dividas.ligar();
 $('#q-data').value = hojeISO();
 renderChips();
 preencherAjustes();

@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f766e">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Grana">
+  <meta name="apple-mobile-web-app-title" content="Finanças">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <title>Grana da Casa</title>
+  <title>Controle Financeiro</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
@@ -17,7 +17,7 @@
   <div id="login" hidden data-estado="carregando">
     <div class="login-caixa">
       <div class="login-logo">🦙</div>
-      <h1>Grana da Casa</h1>
+      <h1>Controle Financeiro</h1>
       <p id="login-msg"></p>
       <button id="b-google" class="primario so-fora">Entrar com Google</button>
       <button id="b-trocar" class="botao-simples so-negado">Entrar com outro e-mail</button>
@@ -61,9 +61,15 @@
           <div><span>Salário</span><strong id="r-salario">—</strong></div>
           <div><span>Fixos e orçamentos</span><strong id="r-fixos">—</strong></div>
           <div><span>Dia a dia</span><strong id="r-variaveis">—</strong></div>
+          <div id="linha-dividas" hidden><span>Parcelas</span><strong id="r-dividas">—</strong></div>
           <div class="sobra"><span>Sobra</span><strong id="r-sobra">—</strong></div>
         </div>
         <p id="r-ritmo" class="nota"></p>
+      </div>
+
+      <div id="card-venc" class="card" hidden>
+        <h2>⏰ Vencendo</h2>
+        <ul id="lista-venc" class="lista"></ul>
       </div>
 
       <form id="form-rapido" class="card" autocomplete="off">
@@ -95,12 +101,61 @@
         <ul id="lista-fixos-mes" class="lista"></ul>
       </div>
       <div class="card">
+        <h2>Parcelas do mês</h2>
+        <ul id="lista-div-mes" class="lista"></ul>
+      </div>
+      <div class="card">
         <h2>Por categoria</h2>
         <ul id="lista-cats" class="lista"></ul>
       </div>
       <div class="card">
         <h2>Todos os lançamentos</h2>
         <ul id="lista-lanc" class="lista"></ul>
+      </div>
+    </section>
+
+    <!-- ABA: DÍVIDAS -->
+    <section id="aba-dividas" class="aba">
+      <div class="card resumo">
+        <div class="linhas">
+          <div><span>Ainda devo</span><strong id="d-total">—</strong></div>
+          <div><span>Parcelas deste mês</span><strong id="d-mes">—</strong></div>
+          <div class="sobra"><span>Livre das parcelas em</span><strong id="d-livre">—</strong></div>
+        </div>
+        <p id="d-dica" class="nota"></p>
+      </div>
+      <div class="card">
+        <h2>Minhas dívidas</h2>
+        <p class="nota">Dá para falar na conversa também: “ar condicionado, parcela 3 de 10 de 250”.</p>
+        <ul id="lista-dividas" class="lista"></ul>
+      </div>
+      <form id="form-divida" class="card" autocomplete="off">
+        <h2 id="dv-titulo">Nova dívida</h2>
+        <input id="dv-nome" placeholder="O quê? (ex.: Ar-condicionado)" maxlength="40">
+        <select id="dv-tipo" aria-label="Tipo">
+          <option value="parcelada">Parcelada</option>
+          <option value="unica">Valor único (ex.: empréstimo)</option>
+        </select>
+        <div class="so-parcelada">
+          <input id="dv-valor" inputmode="decimal" placeholder="Valor de cada parcela">
+          <div class="linha-form">
+            <input id="dv-atual" inputmode="numeric" placeholder="Estou na parcela…">
+            <input id="dv-total" inputmode="numeric" placeholder="de quantas?">
+          </div>
+        </div>
+        <div class="so-unica" hidden>
+          <input id="dv-valor-total" inputmode="decimal" placeholder="Valor total da dívida">
+        </div>
+        <div class="linha-form">
+          <input id="dv-dia" inputmode="numeric" placeholder="Vence dia (opcional)">
+          <label class="toggle"><input id="dv-cartao" type="checkbox"> no cartão</label>
+        </div>
+        <button class="primario" type="submit">Salvar</button>
+        <button id="dv-cancelar" type="button" class="botao-simples">Limpar</button>
+      </form>
+      <div id="card-quitadas" class="card" hidden>
+        <h2>Quitadas 🎉</h2>
+        <ul id="lista-quitadas" class="lista"></ul>
       </div>
     </section>
 
@@ -176,6 +231,7 @@
     <button data-aba="conversa" class="ativa">💬<span>Conversa</span></button>
     <button data-aba="hoje">🏠<span>Resumo</span></button>
     <button data-aba="mes">📅<span>Mês</span></button>
+    <button data-aba="dividas">💳<span>Dívidas</span></button>
     <button data-aba="fixos">📌<span>Fixos</span></button>
     <button data-aba="ajustes">⚙️<span>Ajustes</span></button>
   </nav>
@@ -184,6 +240,7 @@
 
   <script src="firebase-config.js"></script>
   <script src="interpretador.js"></script>
+  <script src="dividas.js"></script>
   <script src="app.js"></script>
   <script src="chat.js"></script>
   <script type="module" src="nuvem.js"></script>

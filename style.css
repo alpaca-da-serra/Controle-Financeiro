@@ -166,3 +166,14 @@ h2.sub { margin-top: 16px; }
 #login[data-estado="negado"] .so-negado { display: block; text-align: center; }
 .msg.outro { align-self: flex-end; background: #0e7490; color: #fff; border-bottom-right-radius: 4px; }
 .msg .autor { display: block; font-size: .72rem; opacity: .85; font-weight: 600; margin-bottom: 2px; }
+
+/* ---------- dívidas e vencimentos ---------- */
+.abas button { font-size: 1.15rem; }
+.abas button span { font-size: .68rem; }
+.lista .dia { background: none; border: 1px dashed var(--borda); color: var(--suave); border-radius: 8px; padding: 4px 6px; font-size: .75rem; white-space: nowrap; }
+.lista li.divida { align-items: flex-start; }
+.lista li.divida .emoji { width: 22px; text-align: center; }
+.lista .acoes { display: flex; flex-direction: column; }
+.lista li.atrasada b, .lista li.atrasada small { color: var(--vermelho); }
+.linha-form input { flex: 1; min-width: 0; }
+#form-divida select { margin-bottom: 8px; }
