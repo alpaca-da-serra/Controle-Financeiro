@@ -44,6 +44,32 @@ A chave fica guardada só no seu celular e não vai no backup. O plano gratuito 
 ### Como o cartão de crédito é contado
 O gasto fixo “Cartão de crédito (fatura média)” representa a fatura. Quando você lança uma compra marcando **no cartão**, ela vai para dentro dessa fatura (não é contada duas vezes). A fatura considerada no mês é o **maior** valor entre a média cadastrada e o que você já lançou no cartão.
 
+## Login com Google e gastos compartilhados 👥
+
+Com o Firebase configurado, o app pede login com Google e só deixa entrar os e-mails autorizados. Todos que entram veem e lançam nos **mesmos** gastos, contas e conversa, em tempo real. A chave da IA também fica compartilhada. Sem o Firebase configurado, o app funciona sozinho em cada aparelho, como antes.
+
+Tudo no plano gratuito do Firebase (Spark), sem cartão de crédito.
+
+### Configurar o Firebase (uma vez só)
+1. Entre em https://console.firebase.google.com → **Criar um projeto** → nome `grana-da-casa` → pode desligar o Google Analytics → **Criar projeto**.
+2. Menu **Criação → Authentication → Vamos começar** → escolha **Google** → **Ativar** → escolha seu e-mail de suporte → **Salvar**.
+3. Ainda em Authentication, aba **Configurações → Domínios autorizados → Adicionar domínio** → `alpaca-da-serra.github.io`.
+4. Menu **Criação → Firestore Database → Criar banco de dados** → local `southamerica-east1 (São Paulo)` → **modo de produção** → **Criar**.
+5. No Firestore, aba **Regras**: apague tudo, cole o conteúdo de [`firestore.rules`](firestore.rules) com os e-mails de vocês no lugar dos exemplos → **Publicar**.
+6. Engrenagem ⚙️ → **Configurações do projeto** → em **Seus apps**, clique no ícone **`</>`** (Web) → apelido `grana` → **Registrar app** → copie o bloco `firebaseConfig`.
+7. Cole os valores em [`firebase-config.js`](firebase-config.js), no lugar de `null`:
+   ```js
+   window.FIREBASE_CONFIG = { apiKey: "...", authDomain: "...", projectId: "...", storageBucket: "...", messagingSenderId: "...", appId: "..." };
+   ```
+   Esses valores não são senha: o Firebase foi feito para eles ficarem públicos no site. Quem protege os dados são as regras do passo 5.
+
+Na primeira vez que cada pessoa entra, o que já estava salvo só naquele aparelho é juntado aos dados da casa.
+
+Para liberar mais alguém, adicione o e-mail na lista das regras e publique de novo.
+
+### Para quem for mexer no código
+O SDK do Firebase (13.4.0) está copiado em `vendor/firebase/` (licença Apache 2.0) para o app abrir mesmo sem internet. Para testar com os emuladores do Firebase, use uma config com `emulador: true` (ela habilita `window.__entrarTeste(email, nome)`).
+
 ## Colocar no ar (GitHub Pages), uma vez só
 
 1. No GitHub, abra o repositório → **Settings** → **Pages**.

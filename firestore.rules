@@ -1,0 +1,23 @@
+rules_version = '2';
+
+// Regras do banco do Grana da Casa.
+// Só os e-mails da lista podem ler e escrever. Troque os e-mails abaixo
+// pelos de quem vai usar e cole este texto em Firestore → Regras → Publicar.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function permitido() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() in [
+          'PRIMEIRO-EMAIL@gmail.com',
+          'SEGUNDO-EMAIL@gmail.com'
+        ];
+    }
+    match /casas/{casa} {
+      allow read, write: if permitido();
+      match /{resto=**} {
+        allow read, write: if permitido();
+      }
+    }
+  }
+}

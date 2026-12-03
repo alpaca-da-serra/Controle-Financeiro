@@ -26,20 +26,24 @@ function renderChat() {
   const caixa = $('#chat');
   if (!caixa) return;
   const msgs = E.chat.length ? E.chat : [{ de: 'ia', txt: boasVindas() }];
-  caixa.innerHTML = msgs.map((m) => `<div class="msg ${m.de}">${htmlMsg(m.txt)}</div>`).join('')
+  const eu = quemSou();
+  caixa.innerHTML = msgs.map((m) => {
+    const outro = m.de === 'eu' && m.autor && m.autor !== eu;
+    return `<div class="msg ${outro ? 'outro' : m.de}">${outro ? `<small class="autor">${esc(m.autor)}</small>` : ''}${htmlMsg(m.txt)}</div>`;
+  }).join('')
     + (pensando ? '<div class="msg ia digitando"><span></span><span></span><span></span></div>' : '');
   if ($('#aba-conversa').classList.contains('ativa')) requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
 }
 
 function addMsg(de, txt) {
-  E.chat.push({ de, txt, quando: Date.now() });
+  E.chat.push({ id: uid(), de, txt, quando: Date.now(), ...(de === 'eu' && quemSou() ? { autor: quemSou() } : {}) });
   if (E.chat.length > MAX_CHAT) E.chat = E.chat.slice(-MAX_CHAT);
   salvar();
 }
 
 /* ---------------- ações (usadas pelo local e pela IA) ---------------- */
 function lancar({ valor, cat, desc, data, cartao }) {
-  const l = { id: uid(), data, valor, cat, desc: desc || '', cartao: !!cartao };
+  const l = { id: uid(), data, valor, cat, desc: desc || '', cartao: !!cartao, criado: Date.now(), autor: quemSou() };
   E.lancamentos.push(l);
   return l;
 }
@@ -99,8 +103,11 @@ function responderLocal(intencoes) {
         partes.push(`Meta de guardar **${brl(i.valor)}** por mês. Vou te cobrar, viu?`);
         break;
       case 'desfazer': {
-        const l = E.lancamentos.pop();
-        partes.push(l ? `Apaguei: ${linhaLanc(l)}. Fingimos que nunca aconteceu.` : 'Não tem nada para apagar. Ficha limpa!');
+        // apaga o último lançamento feito por quem está falando
+        const meus = E.lancamentos.filter((x) => !quemSou() || !x.autor || x.autor === quemSou());
+        const l = meus.reduce((a, b) => ((b.criado || 0) >= (a ? a.criado || 0 : -1) ? b : a), null);
+        if (l) E.lancamentos = E.lancamentos.filter((x) => x !== l);
+        partes.push(l ? `Apaguei: ${linhaLanc(l)}. Fingimos que nunca aconteceu.` : 'Não tem nada seu para apagar. Ficha limpa!');
         mexeuNoMes = !!l;
         break;
       }
@@ -199,6 +206,7 @@ function instrucoesIA() {
   return `Você é o conselheiro financeiro do app "Grana da Casa", que controla os gastos da casa da usuária.
 Personalidade: um amigo muito próximo, humano e engraçado, beirando o cômico, mas que leva os gastos a sério. Um consultor financeiro para quem é desequilibrado com dinheiro: comenta, aconselha, dá bronca quando precisa e comemora as vitórias.
 Tom escolhido: ${tons[E.tom] || tons.sincero}.
+A casa pode ser compartilhada por mais de uma pessoa: quando houver, o nome de quem escreveu vem entre colchetes no começo da mensagem. Chame a pessoa pelo nome de vez em quando e adapte-se ao jeito de cada uma (anote na memória com o nome).
 Vá se adaptando ao estilo de escrita dela (tamanho das mensagens, gírias, emojis, nível de formalidade). Quando perceber algo duradouro sobre o jeito ou a vida financeira dela, devolva em "memoria".
 Responda sempre em português do Brasil, curto (até 4 frases) a não ser que ela peça detalhes. Use **negrito** só para valores importantes.
 Nunca invente números: use só os dados abaixo e o que ela disser. Valores em reais.
@@ -237,10 +245,11 @@ async function escolherModelo() {
 
 async function chamarGemini(texto, tentativa = 0) {
   const modelo = E.ia.modelo || E.ia.modeloAuto || 'gemini-flash-latest';
-  const historico = E.chat.slice(-13, -1).map((m) => ({ role: m.de === 'eu' ? 'user' : 'model', parts: [{ text: m.txt }] }));
+  const comNome = (m) => (m.de === 'eu' && m.autor ? `[${m.autor}] ${m.txt}` : m.txt);
+  const historico = E.chat.slice(-13, -1).map((m) => ({ role: m.de === 'eu' ? 'user' : 'model', parts: [{ text: comNome(m) }] }));
   const corpo = {
     systemInstruction: { parts: [{ text: instrucoesIA() }] },
-    contents: [...historico, { role: 'user', parts: [{ text: texto }] }],
+    contents: [...historico, { role: 'user', parts: [{ text: quemSou() ? `[${quemSou()}] ${texto}` : texto }] }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0.8 },
   };
   const r = await fetch(`${API}/models/${encodeURIComponent(modelo)}:generateContent`, {
