@@ -1,0 +1,60 @@
+# Copia para este site os arquivos da página de login do Firebase.
+# Assim o login com Google acontece no mesmo endereço do app, o que é
+# necessário no Safari do iPhone (ele bloqueia o login feito em outro domínio).
+# Roda sozinho quando a configuração muda e uma vez por semana, para pegar
+# correções do Firebase. Também dá para rodar à mão em Actions.
+name: Atualizar arquivos de login
+
+on:
+  push:
+    branches: [main]
+    paths: [firebase-config.js, .github/workflows/arquivos-login.yml]
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+
+concurrency:
+  group: arquivos-login
+  cancel-in-progress: false
+
+jobs:
+  atualizar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Baixar arquivos do Firebase
+        run: |
+          set -euo pipefail
+          PROJETO=$(grep -oP "projectId:\s*'\K[^']+" firebase-config.js)
+          ORIGEM="https://${PROJETO}.firebaseapp.com"
+          mkdir -p __/auth __/firebase
+          # O GitHub Pages serve "handler.html" no endereço "/__/auth/handler"
+          for f in handler iframe links; do
+            curl -fsSL "$ORIGEM/__/auth/$f" -o "__/auth/$f.html"
+          done
+          for f in handler.js experiments.js iframe.js links.js; do
+            curl -fsSL "$ORIGEM/__/auth/$f" -o "__/auth/$f"
+          done
+          curl -fsSL "$ORIGEM/__/firebase/init.json" -o __/firebase/init.json
+          ls -la __/auth __/firebase
+
+      - name: Salvar se mudou
+        run: |
+          git add -A __
+          if git diff --cached --quiet; then
+            echo "Nada mudou."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Atualiza arquivos de login do Firebase"
+            git push
+            # commits feitos pelo próprio Actions podem não publicar o site sozinhos
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/pages/builds" || echo "Não deu para pedir a publicação; ela acontece no próximo push."
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}

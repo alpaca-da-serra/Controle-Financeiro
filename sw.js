@@ -1,6 +1,6 @@
 // Service worker: deixa o app abrir mesmo sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo.
-const CACHE = 'financas-v6';
+const CACHE = 'financas-v7';
 const ARQUIVOS = ['./', 'index.html', 'style.css', 'app.js', 'interpretador.js', 'dividas.js', 'chat.js', 'nuvem.js', 'firebase-config.js', 'manifest.webmanifest',
   'vendor/firebase/firebase-app.js', 'vendor/firebase/firebase-auth.js', 'vendor/firebase/firebase-firestore.js',
   'icons/icon-64.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
@@ -15,7 +15,9 @@ self.addEventListener('activate', (e) => {
 });
 // Rede primeiro (para pegar atualizações), cache se estiver offline.
 self.addEventListener('fetch', (e) => {
-  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
+  const url = new URL(e.request.url);
+  // fora do app (Google, Firebase) e páginas de login (/__/) passam direto
+  if (e.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/__/')) return;
   e.respondWith(
     fetch(e.request)
       .then((r) => { const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copia)); return r; })
