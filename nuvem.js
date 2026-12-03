@@ -16,7 +16,7 @@ import {
 } from './vendor/firebase/firebase-firestore.js';
 
 const CONFIG = window.FIREBASE_CONFIG;
-const CAMPOS_CASA = ['salario', 'meta', 'tom', 'fixos', 'meses', 'memoria', 'ia'];
+const CAMPOS_CASA = ['salario', 'meta', 'tom', 'fixos', 'meses', 'memoria', 'ia', 'dividas'];
 const LIMITE_CHAT = 300;
 
 if (CONFIG && CONFIG.apiKey) iniciar();
@@ -133,6 +133,7 @@ function iniciar() {
     localStorage.setItem('grana-nuvem', user.uid);
     window.aoSalvar = enviar;
     salvar(); // envia o que faltar
+    if (window.lembreteDoDia) window.lembreteDoDia();
     preencherAjustes();
     render();
     tela('dentro');

@@ -1,4 +1,4 @@
-# 🦙 Grana da Casa
+# 🦙 Controle Financeiro
 
 Controle de gastos da casa, feito para usar no celular todo dia, com um conselheiro financeiro sincerão que comenta seus gastos (com carinho, ou sem filtro, você escolhe).
 
@@ -16,6 +16,8 @@ A tela principal é um chat. Você escreve do seu jeito e o conselheiro entende,
 - `meu salário é 6500` · `minha meta é guardar 500`
 - `quanto sobra?` · `quais contas faltam pagar?` · `onde estou gastando mais?`
 - `apaga o último`
+- `ar condicionado, parcela 3 de 10 de 250` · `geladeira 12x de 300 no cartão` · `devo 500 pro João`
+- `condomínio vence dia 10` · `paguei o condomínio` · `quanto devo?` · `o que vence essa semana?`
 
 Funciona de dois jeitos:
 
@@ -29,11 +31,25 @@ Funciona de dois jeitos:
 
 A chave fica guardada só no seu celular e não vai no backup. O plano gratuito tem um limite de mensagens por dia (sobra para o uso normal). Se o limite acabar, o app responde no modo simples até o dia seguinte. No plano gratuito, o Google pode usar as conversas para melhorar os produtos dele, então evite mandar dados sensíveis como senha ou número de cartão.
 
+## Dívidas e parcelas 💳
+
+A aba **Dívidas** guarda compras parceladas, financiamentos e empréstimos. Dá para cadastrar pelo formulário ou falando na conversa.
+
+- Para parceladas, você informa o valor da parcela, em qual parcela está e quantas são. A cada mês o app avança sozinho e mostra quanto falta e quando termina.
+- Parcelas **no cartão** aparecem na lista, mas não somam de novo no mês, porque já estão dentro da fatura.
+- Parcelas fora do cartão entram no saldo do mês e podem ser marcadas como pagas, como as contas fixas.
+- O resumo mostra quanto você ainda deve no total e em que mês fica livre das parcelas, com uma dica do conselheiro.
+
+## Vencimentos e lembretes ⏰
+
+Contas fixas e parcelas podem ter dia de vencimento: pelo botão “vence?” na aba Fixos, pelo formulário de dívidas ou falando `condomínio vence dia 10`. O Resumo mostra o que vence nos próximos 7 dias, e quando algo vence hoje, amanhã ou está atrasado, o conselheiro deixa um lembrete na conversa.
+
 ## As outras abas
 
 | Aba | Para quê |
 | --- | --- |
 | 🏠 **Resumo** | Lançar um gasto em segundos (valor, categoria, “no cartão”), ver quanto sobra do salário e ouvir o conselheiro. |
+| 💳 **Dívidas** | Parcelas e dívidas, quanto falta e quando termina. |
 | 📅 **Mês** | Contas fixas do mês (marcar como paga, ajustar o valor só daquele mês, ex.: energia), gastos por categoria e lista completa. Use ‹ › no topo para navegar entre meses. |
 | 📌 **Fixos** | Lista modelo de gastos fixos que entra todo mês. Adicionar, editar ou remover. |
 | ⚙️ **Ajustes** | Salário líquido, meta de guardar, jeito do conselheiro, chave da IA, backup e planilha CSV. |
@@ -53,7 +69,7 @@ Tudo no plano gratuito do Firebase (Spark), sem cartão de crédito.
 ### Configurar o Firebase (uma vez só)
 1. Entre em https://console.firebase.google.com → **Criar um projeto** → nome `grana-da-casa` → pode desligar o Google Analytics → **Criar projeto**.
 2. Menu **Criação → Authentication → Vamos começar** → escolha **Google** → **Ativar** → escolha seu e-mail de suporte → **Salvar**.
-3. Ainda em Authentication, aba **Configurações → Domínios autorizados → Adicionar domínio** → `alpaca-da-serra.github.io`.
+3. Ainda em Authentication, aba **Configurações → Domínios autorizados → Adicionar domínio** → o domínio do site (a parte antes da primeira `/`, por exemplo `controle-financeiro-casa.github.io`).
 4. Menu **Criação → Firestore Database → Criar banco de dados** → local `southamerica-east1 (São Paulo)` → **modo de produção** → **Criar**.
 5. No Firestore, aba **Regras**: apague tudo, cole o conteúdo de [`firestore.rules`](firestore.rules) com os e-mails de vocês no lugar dos exemplos → **Publicar**.
 6. Engrenagem ⚙️ → **Configurações do projeto** → em **Seus apps**, clique no ícone **`</>`** (Web) → apelido `grana` → **Registrar app** → copie o bloco `firebaseConfig`.
@@ -69,6 +85,17 @@ Para liberar mais alguém, adicione o e-mail na lista das regras e publique de n
 
 ### Para quem for mexer no código
 O SDK do Firebase (13.4.0) está copiado em `vendor/firebase/` (licença Apache 2.0) para o app abrir mesmo sem internet. Para testar com os emuladores do Firebase, use uma config com `emulador: true` (ela habilita `window.__entrarTeste(email, nome)`).
+
+## Mudar o endereço do site
+
+No GitHub Pages grátis, o endereço é `https://<dono>.github.io/<repositório>/`. O dono é a conta ou organização onde o repositório está. Para ter um endereço sem o seu nome de usuário, crie uma **organização grátis** e mova o repositório para ela:
+
+1. https://github.com/organizations/plan → **Free** → nome da organização (ex.: `controle-financeiro-casa`; `controle-financeiro` já existe) → conclua.
+2. No repositório: **Settings → General → Danger Zone → Transfer ownership** → escolha a organização.
+3. (Opcional, deixa o endereço mais curto) **Settings → General → Repository name** → `controle-financeiro-casa.github.io`. O site fica em `https://controle-financeiro-casa.github.io/`.
+4. **Settings → Pages** → Branch `main`, pasta `/ (root)` → Save.
+
+Antes de trocar, faça **Ajustes → Baixar backup** no celular. O navegador guarda os dados por endereço, então no endereço novo restaure em **Ajustes → Restaurar backup** (com o login do Firebase ligado, isso não é mais necessário).
 
 ## Colocar no ar (GitHub Pages), uma vez só
 

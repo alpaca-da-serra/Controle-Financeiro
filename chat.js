@@ -15,7 +15,7 @@ const mesDeHoje = () => chaveMes(new Date());
 /* ---------------- tela ---------------- */
 function boasVindas() {
   const nome = E.ia.chave ? 'Pode falar comigo do jeito que você fala com qualquer IA.' : 'Pode escrever do seu jeito, que eu entendo.';
-  return `Oi! Eu sou o conselheiro da casa 🦙 ${nome}\n\nExemplos:\n• gastei 50 no mercado no cartão\n• uber 23,90 ontem\n• paguei a luz 180\n• meu salário é 6500\n• quanto sobra?\n\nDica: o microfone do teclado do celular também funciona, é só ditar.`;
+  return `Oi! Eu sou o conselheiro da casa 🦙 ${nome}\n\nExemplos:\n• gastei 50 no mercado no cartão\n• uber 23,90 ontem\n• paguei a luz 180\n• ar condicionado, parcela 3 de 10 de 250\n• condomínio vence dia 10\n• meu salário é 6500\n• quanto sobra? · quanto devo?\n\nDica: o microfone do teclado do celular também funciona, é só ditar.`;
 }
 
 function htmlMsg(txt) {
@@ -70,6 +70,57 @@ function linhaLanc(l) {
   return `${c.emoji} ${l.desc || c.nome}: **${brl(l.valor)}**${l.cartao ? ' no cartão' : ''}${quando}`;
 }
 
+/* ---------------- dívidas e vencimentos (usado pelo local e pela IA) ---------------- */
+function registrarDivida(i) {
+  const existe = Dividas.achar(i.nome);
+  if (!existe) {
+    if (!i.nome) return { txt: 'Anoto, mas me diz o nome dessa dívida. Ex.: “ar condicionado, parcela 3 de 10 de 250”.' };
+    if (!(i.valorParcela > 0) && !(i.valorTotal > 0)) return { txt: `Quanto é cada parcela de ${i.nome}? Ex.: “${i.nome}, parcela 3 de 10 de 250”.` };
+    if (i.valorParcela > 0 && !(i.totalParcelas > 0)) return { txt: `Em quantas parcelas é ${i.nome}? Ex.: “${i.nome}, parcela 3 de 10 de ${String(i.valorParcela).replace('.', ',')}”.` };
+  }
+  const { dv, novo } = Dividas.salvar(i);
+  let txt = `${novo ? 'Anotei na aba Dívidas' : 'Atualizei'}:\n${Dividas.descrever(dv)}`;
+  if (novo && dv.tipo === 'parcelada' && !(i.parcelaAtual > 0) && dv.totalParcelas > 1) {
+    txt += `\n\nConsiderei que a 1ª parcela é deste mês. Se já está mais adiante, me fala: “${dv.nome} parcela 4”.`;
+  }
+  if (novo) txt += '\n\n' + pick({
+    carinho: ['Tudo bem ter parcelas, o importante é saber quando elas acabam. Agora a gente sabe. 💚'],
+    sincero: ['Mais uma pra conta. Conhecer o inimigo é metade da batalha; a outra metade é não arrumar inimigo novo.', 'Anotada. Até ela acabar, nada de parcela nova, combinado?'],
+    'sem-filtro': ['Parcela é salário que você gastou antes de receber. Anotado, mas tô de olho.'],
+  }[E.tom || 'sincero']);
+  return { txt, mexeu: true };
+}
+
+function pagarParcelaDe(nome) {
+  const dv = Dividas.achar(nome);
+  if (!dv) return { txt: `Não achei “${nome}” nas dívidas. Quer cadastrar? Ex.: “${nome}, parcela 3 de 10 de 250”.` };
+  Dividas.marcarPaga(dv);
+  return { txt: `✅ Parcela de ${dv.nome} deste mês marcada como paga.\n${Dividas.descrever(dv)}`, mexeu: true };
+}
+
+function quitarDivida(nome) {
+  const dv = Dividas.achar(nome);
+  if (!dv) return { txt: `Não achei “${nome}” nas dívidas.` };
+  dv.quitada = true;
+  return { txt: `🎉 ${dv.nome} quitada! Agora o valor que ia pra ela pode ir para a reserva, não para outra parcela.`, mexeu: true };
+}
+
+function definirVencimento(nome, dia) {
+  if (!(dia >= 1 && dia <= 31)) return { txt: 'Esse dia não existe no calendário. Me fala de 1 a 31.' };
+  const f = Interpretador.acharFixo(Interpretador.norm(nome), E.fixos)
+    || E.fixos.find((x) => Interpretador.norm(x.nome).startsWith(Interpretador.norm(nome)));
+  if (f) { f.dia = dia; return { txt: `📌 ${f.nome} vence todo dia ${dia}. Vou te avisar quando estiver chegando.` }; }
+  const dv = Dividas.achar(nome);
+  if (dv) { dv.dia = dia; return { txt: `💳 ${dv.nome} vence todo dia ${dia}. Vou te avisar quando estiver chegando.` }; }
+  return { txt: `Não achei “${nome}” nas contas fixas nem nas dívidas.` };
+}
+
+function textoVencimentos() {
+  const v = proximosVencimentos(31);
+  if (!v.length) return 'Nada vencendo que eu saiba. (Para eu avisar, me fala: “condomínio vence dia 10”.)';
+  return 'Próximos vencimentos:\n' + v.map((x) => `• ${x.atrasada ? '⚠️ ATRASADA ' : ''}${x.nome}: dia ${x.dia}${x.valor != null ? `, ${brl(x.valor)}` : ''}`).join('\n');
+}
+
 /* ---------------- respostas locais ---------------- */
 function responderLocal(intencoes) {
   const partes = [];
@@ -87,7 +138,8 @@ function responderLocal(intencoes) {
         if (!f) break;
         ajustarFixo(f, i.valor, i.pago);
         const mes = new Date().toLocaleDateString('pt-BR', { month: 'long' });
-        partes.push(`📌 ${f.nome} de ${mes}: **${brl(i.valor)}**${i.pago ? ', marcado como pago ✅' : ' (ainda não marquei como pago)'}.`);
+        const valorTxt = i.valor != null ? brl(i.valor) : (() => { const v = dadosMes(mesDeHoje()).fixos.find((x) => x.id === f.id).valorMes; return v != null ? brl(v) : 'valor ainda não definido'; })();
+        partes.push(`📌 ${f.nome} de ${mes}: **${valorTxt}**${i.pago ? ', marcado como pago ✅' : ' (ainda não marquei como pago)'}.`);
         mexeuNoMes = true;
         break;
       }
@@ -114,6 +166,16 @@ function responderLocal(intencoes) {
       case 'consulta':
         partes.push(consultar(i));
         break;
+      case 'divida':
+      case 'pagarParcela':
+      case 'quitar':
+      case 'vencimento': {
+        const r = i.tipo === 'divida' ? registrarDivida(i) : i.tipo === 'pagarParcela' ? pagarParcelaDe(i.nome)
+          : i.tipo === 'quitar' ? quitarDivida(i.nome) : definirVencimento(i.nome, i.dia);
+        partes.push(r.txt);
+        if (r.mexeu) mexeuNoMes = true;
+        break;
+      }
       case 'ajuda':
         partes.push(boasVindas());
         break;
@@ -148,9 +210,19 @@ function consultar({ sobre, cat }) {
     }
     case 'pendentes': {
       const abertas = d.fixos.filter((f) => !f.pago && !f.cat);
-      if (!abertas.length) return 'Todas as contas fixas do mês estão pagas. Que orgulho! 👏';
-      return 'Ainda faltam:\n' + abertas.map((f) => `• ${f.nome}: ${f.valorMes == null ? 'valor não definido' : brl(f.valorMes)}`).join('\n');
+      const parcelas = d.div.ativas.filter((i) => !i.paga && !i.dv.cartao);
+      if (!abertas.length && !parcelas.length) return 'Todas as contas do mês estão pagas. Que orgulho! 👏';
+      return 'Ainda faltam:\n' + abertas.map((f) => `• ${f.nome}: ${f.valorMes == null ? 'valor não definido' : brl(f.valorMes)}${f.dia ? ` (dia ${f.dia})` : ''}`)
+        .concat(parcelas.map((i) => `• 💳 ${i.dv.nome}: ${brl(i.valorMes)} (parcela ${i.parcela}/${i.dv.totalParcelas})`)).join('\n');
     }
+    case 'dividas': {
+      const r = Dividas.resumo();
+      if (!r.abertas.length) return 'Nenhuma dívida cadastrada. Se tiver alguma, me conta: “ar condicionado, parcela 3 de 10 de 250”.';
+      return `Você ainda deve **${brl(r.totalDevido)}**${r.livreEm ? ` e fica livre das parcelas em **${Dividas.nomeMes(r.livreEm)}**` : ''}:\n`
+        + r.abertas.map((i) => '• ' + Dividas.descrever(i.dv)).join('\n');
+    }
+    case 'vencimentos':
+      return textoVencimentos();
     case 'categoria': {
       const c = catPorId(cat);
       const itens = d.lanc.filter((l) => l.cat === cat);
@@ -174,7 +246,7 @@ function consultar({ sobre, cat }) {
     }
     default: {
       const c = conselho(d);
-      return `Resumo de ${agora.toLocaleDateString('pt-BR', { month: 'long' })}:\n• Salário: ${E.salario ? brl(E.salario) : 'não informado'}\n• Fixos e orçamentos: ${brl(d.totalFixos)}\n• Dia a dia: ${brl(d.variaveis)}\n• Sobra: ${E.salario ? brl(E.salario - d.total) : '—'}\n\n${c.txt}`;
+      return `Resumo de ${agora.toLocaleDateString('pt-BR', { month: 'long' })}:\n• Salário: ${E.salario ? brl(E.salario) : 'não informado'}\n• Fixos e orçamentos: ${brl(d.totalFixos)}\n• Dia a dia: ${brl(d.variaveis)}${d.totalDividas ? `\n• Parcelas: ${brl(d.totalDividas)}` : ''}\n• Sobra: ${E.salario ? brl(E.salario - d.total) : '—'}\n\n${c.txt}`;
     }
   }
 }
@@ -193,6 +265,8 @@ function contextoIA() {
     `Totais do mês (antes das ações desta mensagem): fixos e orçamentos ${brl(d.totalFixos)}, dia a dia ${brl(d.variaveis)}, no cartão ${brl(d.noCartao)}, total ${brl(d.total)}${E.salario ? `, sobra ${brl(E.salario - d.total)}` : ''}.`,
     `Por categoria no mês: ${Object.entries(d.porCat).map(([k, v]) => `${k} ${brl(v)}`).join(', ') || 'nada ainda'}.`,
     `Últimos lançamentos (id | data | valor | categoria | descrição):\n${ultimos || 'nenhum'}`,
+    `Dívidas e parcelas:\n${(E.dividas || []).map((dv) => '- ' + Dividas.descrever(dv).replace(/\*\*/g, '')).join('\n') || 'nenhuma'}`,
+    `Vencimentos próximos: ${proximosVencimentos(7).map((v) => `${v.nome} dia ${v.dia}${v.atrasada ? ' (atrasada)' : ''}`).join(', ') || 'nenhum'}.`,
     `O que você já aprendeu sobre o jeito dela: ${E.memoria.length ? E.memoria.join('; ') : 'nada ainda'}.`,
   ].join('\n\n');
 }
@@ -203,7 +277,7 @@ function instrucoesIA() {
     sincero: 'sincerão: amigo próximo, bem-humorado, quase cômico, mas sério com dinheiro',
     'sem-filtro': 'sem filtro: direto, ácido e engraçado, cobra de verdade (sem ofender)',
   };
-  return `Você é o conselheiro financeiro do app "Grana da Casa", que controla os gastos da casa da usuária.
+  return `Você é o conselheiro financeiro do app "Controle Financeiro", que controla os gastos da casa da usuária.
 Personalidade: um amigo muito próximo, humano e engraçado, beirando o cômico, mas que leva os gastos a sério. Um consultor financeiro para quem é desequilibrado com dinheiro: comenta, aconselha, dá bronca quando precisa e comemora as vitórias.
 Tom escolhido: ${tons[E.tom] || tons.sincero}.
 A casa pode ser compartilhada por mais de uma pessoa: quando houver, o nome de quem escreveu vem entre colchetes no começo da mensagem. Chame a pessoa pelo nome de vez em quando e adapte-se ao jeito de cada uma (anote na memória com o nome).
@@ -217,6 +291,11 @@ O que você pode fazer, sempre por meio de "acoes":
 - Ajustar conta fixa do mês (condomínio, luz, internet...) ou criar uma nova: {"tipo":"fixo","nome":"Energia","valor":180,"pago":true}
 - Definir salário: {"tipo":"salario","valor":6500}   Definir meta de guardar: {"tipo":"meta","valor":500}
 - Apagar um lançamento: {"tipo":"apagar","id":"<id da lista>"}
+- Dívida parcelada (compra em X vezes, financiamento) ou atualizar uma existente pelo nome: {"tipo":"divida","nome":"Ar-condicionado","valorParcela":250,"totalParcelas":10,"parcelaAtual":3,"cartao":false,"dia":10}
+  Dívida de valor único (empréstimo, dinheiro devido a alguém): {"tipo":"divida","nome":"Dívida com João","valorTotal":500}
+  Compras parceladas vão para dívidas, não para "lancar". Se não souber em que parcela está, omita parcelaAtual (vale como 1ª parcela neste mês).
+- Marcar a parcela deste mês como paga: {"tipo":"pagar_parcela","nome":"Ar-condicionado"}   Quitar dívida: {"tipo":"quitar","nome":"..."}
+- Dia de vencimento de conta fixa ou dívida: {"tipo":"vencimento","nome":"Condomínio","dia":10}
 Se ela citar um gasto sem valor, pergunte o valor e não registre. Nunca registre o mesmo gasto duas vezes.
 Os totais abaixo são de ANTES das ações desta mensagem: considere suas ações ao responder.
 
@@ -295,6 +374,14 @@ function executarAcoesIA(acoes) {
     } else if (a.tipo === 'meta' && valor >= 0) {
       E.meta = valor; preencherAjustes();
       feitos.push(`🎯 Meta de guardar: ${brl(valor)}`);
+    } else if (['divida', 'pagar_parcela', 'quitar', 'vencimento'].includes(a.tipo) && a.nome) {
+      const num = (v) => (Number(v) > 0 ? Number(v) : undefined);
+      const r = a.tipo === 'divida'
+        ? registrarDivida({ nome: String(a.nome).slice(0, 40), valorParcela: num(a.valorParcela), totalParcelas: num(a.totalParcelas),
+          parcelaAtual: num(a.parcelaAtual), valorTotal: num(a.valorTotal), cartao: a.cartao, dia: num(a.dia) })
+        : a.tipo === 'pagar_parcela' ? pagarParcelaDe(a.nome) : a.tipo === 'quitar' ? quitarDivida(a.nome) : definirVencimento(a.nome, Number(a.dia));
+      feitos.push(r.txt.split('\n\n')[0]);
+      if (r.mexeu) mexeu = true;
     } else if (a.tipo === 'apagar' && a.id) {
       const l = E.lancamentos.find((x) => x.id === a.id);
       if (l) { E.lancamentos = E.lancamentos.filter((x) => x !== l); feitos.push(`🗑️ Apagado: ${linhaLanc(l)}`); mexeu = true; }
@@ -319,7 +406,19 @@ async function enviar(texto) {
   addMsg('eu', texto);
   let resposta;
   if (E.ia.chave && navigator.onLine !== false) {
-    pensando = true; renderChat();
+    pensando = true; /* lembrete do dia: vencimentos de hoje, amanhã ou atrasados (id fixo para não duplicar entre aparelhos) */
+function lembreteDoDia() {
+  const id = 'lembrete-' + hojeISO();
+  if (E.chat.some((m) => m.id === id)) return;
+  const v = proximosVencimentos(1);
+  if (!v.length) return;
+  const linhas = v.map((x) => `• ${x.atrasada ? '⚠️ atrasada: ' : x.dias === 0 ? 'hoje: ' : 'amanhã: '}${x.nome}${x.valor != null ? ` (${brl(x.valor)})` : ''}`);
+  E.chat.push({ id, de: 'ia', txt: `⏰ Lembrete do dia:\n${linhas.join('\n')}\n\nQuando pagar, me fala “paguei …” que eu risco da lista.`, quando: Date.now() });
+  salvar();
+}
+window.lembreteDoDia = lembreteDoDia;
+lembreteDoDia();
+renderChat();
     try {
       const r = await chamarGemini(texto);
       const { feitos, mexeu } = executarAcoesIA(r.acoes);

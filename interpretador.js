@@ -118,6 +118,90 @@ const Interpretador = (() => {
       .filter(Boolean);
   }
 
+
+  /* ---------------- dívidas e parcelas ---------------- */
+  const PALAVRAS_DIVIDA = /\b(parcelas?|parcelei|parcelado|parcelada|estou|esta|to|ja|faltam|falta|vezes|devo|devendo|divida|dividas|emprestimo|emprestado|peguei|total|valor|comprei|ainda|tenho|minha|meu|cada|sobra|restam|resta|com|pro|pra|para|ao|em|na|no|de|do|da|o|a|e|um|uma|vence|todo|dia)\b/g;
+
+  // nome da dívida a partir da frase original (mantém os acentos)
+  const FORA_DO_NOME = new Set(['cartao', 'credito', 'debito', 'pix', 'x', 'mil', 'k', 'reais', 'real', 'conto', 'contos', 'r$', 'pelo', 'pela']);
+  function nomeDivida(original) {
+    const palavras = String(original).split(/[\s,;:!?()]+/).filter((p) => {
+      const n = norm(p).replace(/[^a-z0-9$]/g, '');
+      if (!n || /\d/.test(n)) return false;
+      PALAVRAS_DIVIDA.lastIndex = 0;
+      return !FORA_DO_NOME.has(n) && !new RegExp(`^(${PALAVRAS_DIVIDA.source.slice(3, -3)})$`).test(n);
+    });
+    const s = palavras.join(' ').replace(/[^\p{L}\p{N}\s-]/gu, '').trim().slice(0, 40);
+    return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+  }
+
+  function interpretarDivida(t, original = t) {
+    let m;
+    // "condomínio vence dia 10"
+    if ((m = t.match(/^(?:o |a )?(.+?)\s+vence\s+(?:todo\s+)?(?:dia\s+)?(\d{1,2})\b/)) && !/\d/.test(m[1])) {
+      return { tipo: 'vencimento', nome: m[1].replace(/\b(conta|boleto)\s+(d[oa]\s+)?/, '').trim(), dia: Number(m[2]) };
+    }
+    // "quitei o ar condicionado"
+    if ((m = t.match(/\b(?:quitei|terminei de pagar|acabei de pagar|liquidei)\s+(?:a |o )?(?:divida\s+(?:d[oa]\s+|com\s+(?:o |a )?)?)?(.+)$/)) && !/\d{2,}/.test(m[1])) {
+      return { tipo: 'quitar', nome: nomeDivida(original.slice(-m[1].length)) || m[1] };
+    }
+    // "paguei a parcela do ar condicionado"
+    if ((m = t.match(/\bpaguei\s+(?:a\s+)?(?:\d{1,3}\S*\s+)?parcela\s+(?:\d{1,3}\s+)?(?:de\s+\d{1,3}\s+)?(?:d[oa]s?\s+)?([a-z].*)$/)) && !/\d[\d.,]*\s*(reais|$)/.test(m[1])) {
+      return { tipo: 'pagarParcela', nome: nomeDivida(original.slice(-m[1].length)) || m[1] };
+    }
+
+    const X = t.match(/\b(\d{1,3})\s*x\s*(?:de\s*)?(?:r\$\s*)?(\d[\d.,]*)?/);
+    const PARC = t.match(/\bparcelas?\s*(\d{1,3})\s*(?:de|\/)\s*(\d{1,3})\b/)
+      || t.match(/\b(\d{1,3})\s*\/\s*(\d{1,3})\b(?=\s*(?:de\s*)?(?:r\$\s*)?\d)/); // "4/12 de 199,90"
+    const NA = t.match(/\bna\s*(\d{1,3})\s*(?:a|o|ª|º)?\s*(?:parcela\s*)?(?:de|\/)\s*(\d{1,3})\b(?!\s*(?:reais|mil|,\d))/);
+    const QTD = t.match(/\b(\d{1,3})\s*parcelas\s*(?:de\s*(?:r\$\s*)?(\d[\d.,]*))?/);
+    const FALTAM = t.match(/\b(?:falta|faltam|restam|resta)\s*(\d{1,3})\s*parcelas?/);
+    const PARCELA_N = t.match(/\b(?:parcela|na)\s*(\d{1,3})\s*(?:a|o|ª|º)?\b(?!\s*(?:de|\/|x|reais|mil|[.,]\d))/);
+    const DEVO = /\b(devo|to devendo|estou devendo|peguei emprestado|emprestimo|divida de)\b/.test(t);
+    if (!X && !PARC && !NA && !QTD && !FALTAM && !DEVO && !(PARCELA_N && /\bparcela\b/.test(t))) return null;
+
+    // valor em dinheiro: o número que sobra depois de tirar as contagens
+    let resto = t;
+    for (const c of [PARC, NA, FALTAM]) if (c) resto = resto.replace(c[0], ' ');
+    if (X) resto = resto.replace(X[0], ' ');
+    if (QTD) resto = resto.replace(QTD[0], ' ');
+    if (PARCELA_N && !PARC && !NA) resto = resto.replace(PARCELA_N[0], ' ');
+    resto = resto.replace(/\bdia\s*\d{1,2}\b/, ' ');
+    const numResto = resto.match(NUM);
+    const valorSolto = numResto ? lerNumero(numResto) : null;
+    const lerTxt = (s) => lerNumero(s.match(NUM));
+
+    const d = { tipo: 'divida', cartao: /\b(cartao|credito)\b/.test(t) && !/\b(debito|pix|boleto)\b/.test(t) };
+    const dia = t.match(/\bvence\s+(?:todo\s+)?dia\s+(\d{1,2})\b/);
+    if (dia) d.dia = Number(dia[1]);
+
+    d.totalParcelas = Number((PARC && PARC[2]) || (NA && NA[2]) || (X && X[1]) || (QTD && QTD[1]) || 0) || null;
+    d.parcelaAtual = Number((PARC && PARC[1]) || (NA && NA[1]) || 0) || null;
+    if (FALTAM) {
+      const faltam = Number(FALTAM[1]);
+      if (d.totalParcelas && !d.parcelaAtual) d.parcelaAtual = d.totalParcelas - faltam + 1;
+      if (!d.totalParcelas) { d.totalParcelas = faltam; d.parcelaAtual = 1; }
+    }
+    if (!d.parcelaAtual && PARCELA_N && /\bparcela\b/.test(t)) d.parcelaAtual = Number(PARCELA_N[1]);
+
+    if (X && X[2]) d.valorParcela = lerTxt(X[2]);
+    else if (QTD && QTD[2]) d.valorParcela = lerTxt(QTD[2]);
+    else if (valorSolto) {
+      const ehTotal = /\b(total|ao todo|no total)\b/.test(t) || (d.totalParcelas && /\bem\s*\d{1,3}\s*(x|vezes|parcelas)\b/.test(t));
+      if (!d.totalParcelas && DEVO) d.valorTotal = valorSolto;
+      else if (ehTotal) d.valorTotal = valorSolto;
+      else d.valorParcela = valorSolto;
+    }
+    if (d.parcelaAtual && d.totalParcelas && d.parcelaAtual > d.totalParcelas) d.parcelaAtual = d.totalParcelas;
+
+    // nome: "pro joão" em empréstimos, senão o que sobrar da frase
+    const credor = DEVO && original.toLowerCase().match(/\s(?:pro|pra|para o|para a|ao|com o|com a|com)\s+([^\d]{2,30})$/);
+    const quem = credor && credor[1].trim().replace(/^(minha|meu)\s+/, '');
+    d.nome = (quem ? 'Dívida com ' + quem.charAt(0).toUpperCase() + quem.slice(1) : nomeDivida(original)) || '';
+    for (const k of Object.keys(d)) if (d[k] == null) delete d[k];
+    return d;
+  }
+
   /**
    * @param {string} texto    o que a pessoa escreveu
    * @param {object} ctx      { fixos, hoje: Date }
@@ -145,9 +229,29 @@ const Interpretador = (() => {
     // ajuda
     if (/^(ajuda|help|como (te )?uso|o que (voce )?(sabe|faz)|comandos)\??$/.test(t)) return [{ tipo: 'ajuda' }];
 
+    // atalhos sem ponto de interrogação
+    if (/^(minhas )?(dividas|parcelas)$/.test(t)) return [{ tipo: 'consulta', sobre: 'dividas' }];
+
+    // "paguei o condomínio" (sem valor): marca a conta fixa ou a parcela como paga
+    if (/^(ja )?paguei\b/.test(t) && !/\d/.test(t)) {
+      const fixo = acharFixo(t, ctx.fixos || []);
+      if (fixo) return [{ tipo: 'fixo', id: fixo.id, nome: fixo.nome, valor: null, pago: true }];
+      const resto = texto.trim().replace(/^(j[aá]\s+)?paguei\s+(a\s+|o\s+)?(parcela\s+)?(d[oa]s?\s+)?/i, '');
+      if (resto) return [{ tipo: 'pagarParcela', nome: resto }];
+    }
+
+    // dívidas e parcelas (antes de virar gasto comum)
+    const ehPerguntaDivida = /\?$/.test(t) || /^(quanto|qual|quais|como|onde)/.test(t);
+    if (!ehPerguntaDivida) {
+      const div = interpretarDivida(t, texto.trim());
+      if (div) return [div];
+    }
+
     // perguntas
     const ehPergunta = /\?$/.test(t) || /^(quanto|qual|como|onde|me (mostra|da|fala)|resumo|mostra)/.test(t) || /\b(resumo|extrato|balanco)\b/.test(t);
     if (ehPergunta && !/\b(gastei|paguei|comprei)\b.*\d/.test(t)) {
+      if (/(devo|divida|dividas|parcela|parcelas|emprestimo)/.test(t) && !/\d/.test(t)) return [{ tipo: 'consulta', sobre: 'dividas' }];
+      if (/(vence|vencimento|vencendo)/.test(t)) return [{ tipo: 'consulta', sobre: 'vencimentos' }];
       if (/(fixo|fixa|conta|boleto)/.test(t) && /(pag|falta|pendente|aberto)/.test(t)) return [{ tipo: 'consulta', sobre: 'pendentes' }];
       if (/(sobra|sobrou|resta|restou|livre|posso gastar|ainda tenho|falta)/.test(t)) return [{ tipo: 'consulta', sobre: 'sobra' }];
       const cat = acharCategoria(t);
@@ -193,7 +297,7 @@ const Interpretador = (() => {
     return [{ tipo: 'naoEntendi' }];
   }
 
-  return { interpretar, norm, acharCategoria };
+  return { interpretar, norm, acharCategoria, interpretarDivida, acharFixo };
 })();
 
 if (typeof module !== 'undefined') module.exports = Interpretador;
