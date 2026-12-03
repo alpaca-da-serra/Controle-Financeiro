@@ -59,6 +59,7 @@
         <div class="barra"><div id="barra-uso"></div></div>
         <div class="linhas">
           <div><span>Salário</span><strong id="r-salario">—</strong></div>
+          <div id="linha-extras" hidden><span>Entradas extras</span><strong id="r-extras" class="positivo">—</strong></div>
           <div><span>Fixos e orçamentos</span><strong id="r-fixos">—</strong></div>
           <div><span>Dia a dia</span><strong id="r-variaveis">—</strong></div>
           <div id="linha-dividas" hidden><span>Parcelas</span><strong id="r-dividas">—</strong></div>
@@ -99,6 +100,22 @@
         <h2>Contas fixas do mês</h2>
         <p class="nota">Toque no valor para ajustar só neste mês. Marque quando pagar.</p>
         <ul id="lista-fixos-mes" class="lista"></ul>
+      </div>
+      <div class="card">
+        <h2>Entradas do mês 💰</h2>
+        <p class="nota">Dinheiro além do salário. Marque quando o previsto entrar.</p>
+        <ul id="lista-receitas" class="lista"></ul>
+        <form id="form-receita" autocomplete="off" class="form-mini">
+          <div class="linha-form">
+            <input id="rc-valor" inputmode="decimal" placeholder="Valor" required>
+            <input id="rc-desc" placeholder="De onde? (ex.: freela)" maxlength="40">
+          </div>
+          <div class="linha-form">
+            <input id="rc-data" type="date" aria-label="Data">
+            <label class="toggle"><input id="rc-recebido" type="checkbox" checked> já entrou</label>
+          </div>
+          <button class="primario" type="submit">Adicionar entrada</button>
+        </form>
       </div>
       <div class="card">
         <h2>Parcelas do mês</h2>
