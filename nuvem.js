@@ -16,7 +16,7 @@ import {
 } from './vendor/firebase/firebase-firestore.js';
 
 const CONFIG = window.FIREBASE_CONFIG;
-const CAMPOS_CASA = ['salario', 'meta', 'tom', 'fixos', 'meses', 'memoria', 'ia', 'dividas'];
+const CAMPOS_CASA = ['salario', 'meta', 'tom', 'fixos', 'meses', 'memoria', 'ia', 'dividas', 'receitas'];
 const LIMITE_CHAT = 300;
 
 if (CONFIG && CONFIG.apiKey) iniciar();

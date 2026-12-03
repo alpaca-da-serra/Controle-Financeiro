@@ -80,16 +80,30 @@ const Interpretador = (() => {
     return melhor && melhor.fixo;
   }
 
-  function acharData(t, hoje) {
+  const DIAS_SEMANA = ['domingo', 'segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado'];
+  // futuro = a frase fala de algo que ainda vai acontecer ("vai entrar dia 15", "na sexta")
+  function acharData(t, hoje, futuro = false) {
     const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+    const sem = t.match(/\b(domingo|segunda|terca|quarta|quinta|sexta|sabado)\b/);
     if (/\banteontem\b/.test(t)) d.setDate(d.getDate() - 2);
     else if (/\bontem\b/.test(t)) d.setDate(d.getDate() - 1);
-    else {
+    else if (/\bdepois de amanha\b/.test(t)) d.setDate(d.getDate() + 2);
+    else if (/\bamanha\b/.test(t)) d.setDate(d.getDate() + 1);
+    else if (/\b(semana que vem|proxima semana)\b/.test(t) && !sem) d.setDate(d.getDate() + 7);
+    else if (/\b(mes que vem|proximo mes)\b/.test(t) && !/\bdia \d/.test(t)) d.setMonth(d.getMonth() + 1, 1);
+    else if (sem) {
+      const alvo = DIAS_SEMANA.indexOf(sem[1]);
+      let delta = alvo - d.getDay();
+      if (futuro) { if (delta <= 0) delta += 7; } else if (delta > 0) delta -= 7;
+      d.setDate(d.getDate() + delta);
+    } else {
       const m = t.match(/\bdia (\d{1,2})\b/);
       if (m) {
         const dia = Number(m[1]);
         if (dia >= 1 && dia <= 31) {
-          if (dia > d.getDate()) d.setMonth(d.getMonth() - 1);
+          if (/\b(mes que vem|proximo mes)\b/.test(t)) d.setMonth(d.getMonth() + 1);
+          else if (futuro && dia < d.getDate()) d.setMonth(d.getMonth() + 1);
+          else if (!futuro && dia > d.getDate()) d.setMonth(d.getMonth() - 1);
           d.setDate(dia);
         }
       }
@@ -97,17 +111,40 @@ const Interpretador = (() => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
+  // palavras que não entram na descrição (comparadas sem acento)
+  const FORA_DA_DESCRICAO = new Set(('eu gastei paguei comprei torrei foi foram deu saiu custou botei coloquei mais uns umas um uma '
+    + 'de do da dos das no na nos nas em com pra pro para o a os as so agora hj hoje ontem anteontem amanha depois dia semana mes que vem proximo proxima '
+    + 'cartao credito debito pix dinheiro parcelado parcelada via pelo pela mil k reais real conto contos pila pilas r$ '
+    + 'vai vao vou ira iria deve devem entrar entra entrou entrando cair cai caiu receber recebi recebo recebemos receberei ganhei ganhar '
+    + 'me nos pagar pagaram pagou pagam pago previsto prevista '
+    + 'domingo segunda terca quarta quinta sexta sabado feira por').split(' '));
   function limparDescricao(original) {
-    let s = original
-      .replace(/\b(hoje|ontem|anteontem|dia \d{1,2})\b/gi, ' ')
-      .replace(/(?:r\$\s*)?\d[\d.,]*\s*(mil|k|reais|real|conto|contos|pila|pilas)?/gi, ' ')
-      .replace(/\b(no|na|pelo|pela|com o|com a|via)?\s*(cart[aã]o( de cr[eé]dito)?|cr[eé]dito|d[eé]bito|pix|dinheiro|parcelad[oa])\b/gi, ' ')
-      .replace(/\b(eu|gastei|paguei|comprei|torrei|foi|foram|deu|saiu|custou|botei|coloquei|mais|uns|umas|um|uma|de|do|da|dos|das|no|na|nos|nas|em|com|pra|para|o|a|os|as|so|só|agora|hj)\b/gi, ' ')
-      .replace(/[^\p{L}\p{N}\s-]/gu, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+    const palavras = String(original).split(/[\s,;:!?()]+/).filter((p) => {
+      const n = norm(p).replace(/[^a-z0-9$]/g, '');
+      return n && !/\d/.test(n) && !FORA_DA_DESCRICAO.has(n);
+    });
+    let s = palavras.join(' ').replace(/[^\p{L}\p{N}\s-]/gu, '').trim();
     if (s.length > 40) s = s.slice(0, 40).trim();
     return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
+  }
+
+  /* ---------------- receitas (dinheiro entrando) ---------------- */
+  const VERBO_RECEITA = /\b(recebi|recebo|receber|recebemos|vou receber|vamos receber|ganhei|entrou|entra|entrar|entrando|caiu|cair|cai|me pagou|me pagaram|me pagar|vao me pagar|vai me pagar|me pagam|me deve|me devem|me transferiu|me mandou|vendi|vender|reembolso|estorno|cashback|rendimento|rendeu|dividendos|renda extra|freela|bonus|bonificacao|decimo terceiro|13o|13 salario|ferias|plr|restituicao|pensao)\b/;
+  const FUTURO = /\b(vai|vao|vou|vamos|ira|irao|deve|devem|previsto|prevista|amanha|semana que vem|proxima semana|mes que vem|proximo mes|receber|cair|entrar|me pagar)\b/;
+
+  function interpretarReceita(t, original, hoje) {
+    if (!VERBO_RECEITA.test(t)) return null;
+    // "me deve" é dinheiro a receber; "eu devo" é dívida (tratado em outro lugar)
+    if (/\b(devo|devendo)\b/.test(t) && !/\bme dev/.test(t)) return null;
+    const m = t.match(NUM);
+    if (!m) return null;
+    const futuro = FUTURO.test(t) || /\bme dev/.test(t);
+    const data = acharData(t, hoje, futuro);
+    const hojeIso = acharData('', hoje);
+    // "de onde": o que vem depois de do/da/de/com (ou a frase limpa)
+    let desc = /\b(13o|13|decimo terceiro)\b/.test(t) ? '13º salário' : limparDescricao(original);
+    if (/\bvendi\b/.test(t) && desc && !/^venda/i.test(desc)) desc = 'Venda: ' + desc.replace(/^vendi\s*/i, '');
+    return { tipo: 'receita', valor: lerNumero(m), desc: desc || 'Entrada', data, prevista: futuro || data > hojeIso };
   }
 
   // separa "mercado 200 e gasolina 100" em dois pedaços
@@ -215,13 +252,25 @@ const Interpretador = (() => {
     // salário
     if (/(salario|ganho|recebo|caiu|cai na conta)/.test(t) && !/\?/.test(t) && !/quanto/.test(t)) {
       const m = t.match(NUM);
-      if (m && /salario|ganho|recebo/.test(t)) return [{ tipo: 'salario', valor: lerNumero(m) }];
+      if (m && (/salario/.test(t) || /\b(ganho|recebo)\b.*\b(por mes|mensal|todo mes)\b/.test(t)) && !/\b(extra|freela|bonus|decimo|13)\b/.test(t)) {
+        return [{ tipo: 'salario', valor: lerNumero(m) }];
+      }
     }
     // meta de guardar
     if (/\bmeta\b/.test(t) && /guard|poupar|economiz|juntar|meta/.test(t)) {
       const m = t.match(NUM);
       if (m) return [{ tipo: 'meta', valor: lerNumero(m) }];
     }
+    // receitas: "vai entrar 1500 do freela", "recebi 200 do João", "vendi o sofá por 800"
+    if (!/\?$/.test(t) && !/^(quanto|qual|quais|como)/.test(t)) {
+      const rec = interpretarReceita(t, texto.trim(), hoje);
+      if (rec) return [rec];
+    }
+    // "caiu o freela" / "recebi o freela" (sem valor): confirma uma entrada prevista
+    if (/^(ja )?(caiu|entrou|recebi|chegou)\b/.test(t) && !/\d/.test(t)) {
+      return [{ tipo: 'receitaRecebida', desc: texto.trim().replace(/^(j[aá]\s+)?(caiu|entrou|recebi|chegou)\s+(o|a|os|as)?\s*/i, '') }];
+    }
+
     // desfazer
     if (/\b(apaga|apague|desfaz|desfaca|cancela|cancele|remove|tira|exclui)\b/.test(t) && /(ultimo|ultima|isso|esse|essa|lancamento)/.test(t)) {
       return [{ tipo: 'desfazer' }];
@@ -250,7 +299,8 @@ const Interpretador = (() => {
     // perguntas
     const ehPergunta = /\?$/.test(t) || /^(quanto|qual|como|onde|me (mostra|da|fala)|resumo|mostra)/.test(t) || /\b(resumo|extrato|balanco)\b/.test(t);
     if (ehPergunta && !/\b(gastei|paguei|comprei)\b.*\d/.test(t)) {
-      if (/(devo|divida|dividas|parcela|parcelas|emprestimo)/.test(t) && !/\d/.test(t)) return [{ tipo: 'consulta', sobre: 'dividas' }];
+      if (/(devo|divida|dividas|parcela|parcelas|emprestimo)/.test(t) && !/\d/.test(t) && !/me dev/.test(t)) return [{ tipo: 'consulta', sobre: 'dividas' }];
+      if (/(entrar|entrou|entrada|receb|receita|ganhei|renda|me dev)/.test(t)) return [{ tipo: 'consulta', sobre: 'receitas' }];
       if (/(vence|vencimento|vencendo)/.test(t)) return [{ tipo: 'consulta', sobre: 'vencimentos' }];
       if (/(fixo|fixa|conta|boleto)/.test(t) && /(pag|falta|pendente|aberto)/.test(t)) return [{ tipo: 'consulta', sobre: 'pendentes' }];
       if (/(sobra|sobrou|resta|restou|livre|posso gastar|ainda tenho|falta)/.test(t)) return [{ tipo: 'consulta', sobre: 'sobra' }];
@@ -297,7 +347,7 @@ const Interpretador = (() => {
     return [{ tipo: 'naoEntendi' }];
   }
 
-  return { interpretar, norm, acharCategoria, interpretarDivida, acharFixo };
+  return { interpretar, norm, acharCategoria, interpretarDivida, acharFixo, interpretarReceita };
 })();
 
 if (typeof module !== 'undefined') module.exports = Interpretador;

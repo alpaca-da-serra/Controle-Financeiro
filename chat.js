@@ -15,7 +15,7 @@ const mesDeHoje = () => chaveMes(new Date());
 /* ---------------- tela ---------------- */
 function boasVindas() {
   const nome = E.ia.chave ? 'Pode falar comigo do jeito que você fala com qualquer IA.' : 'Pode escrever do seu jeito, que eu entendo.';
-  return `Oi! Eu sou o conselheiro da casa 🦙 ${nome}\n\nExemplos:\n• gastei 50 no mercado no cartão\n• uber 23,90 ontem\n• paguei a luz 180\n• ar condicionado, parcela 3 de 10 de 250\n• condomínio vence dia 10\n• meu salário é 6500\n• quanto sobra? · quanto devo?\n\nDica: o microfone do teclado do celular também funciona, é só ditar.`;
+  return `Oi! Eu sou o conselheiro da casa 🦙 ${nome}\n\nExemplos:\n• gastei 50 no mercado no cartão\n• uber 23,90 ontem\n• paguei a luz 180\n• ar condicionado, parcela 3 de 10 de 250\n• condomínio vence dia 10\n• meu salário é 6500\n• vai entrar 1500 do freela dia 15\n• quanto sobra? · quanto devo?\n\nDica: o microfone do teclado do celular também funciona, é só ditar.`;
 }
 
 function htmlMsg(txt) {
@@ -59,9 +59,10 @@ function ajustarFixo(fixo, valor, pago, chave = mesDeHoje()) {
 
 function statusMes() {
   const d = dadosMes(mesDeHoje());
-  if (!E.salario) return `📊 Este mês: ${brl(d.total)} comprometidos. (Me conta seu salário para eu calcular a sobra.)`;
-  const pct = Math.round((d.total / E.salario) * 100);
-  return `📊 Este mês: ${brl(d.total)} de ${brl(E.salario)} (${pct}%). Sobra ${brl(E.salario - d.total)}.`;
+  if (!d.renda) return `📊 Este mês: ${brl(d.total)} comprometidos. (Me conta seu salário para eu calcular a sobra.)`;
+  const pct = Math.round((d.total / d.renda) * 100);
+  return `📊 Este mês: ${brl(d.total)} de ${brl(d.renda)} que entram (${pct}%). Sobra ${brl(d.renda - d.total)}.`
+    + (d.extrasPrevistas ? ` (Contando ${brl(d.extrasPrevistas)} que ainda vai entrar.)` : '');
 }
 
 function linhaLanc(l) {
@@ -121,6 +122,27 @@ function textoVencimentos() {
   return 'Próximos vencimentos:\n' + v.map((x) => `• ${x.atrasada ? '⚠️ ATRASADA ' : ''}${x.nome}: dia ${x.dia}${x.valor != null ? `, ${brl(x.valor)}` : ''}`).join('\n');
 }
 
+/* ---------------- receitas ---------------- */
+function registrarReceita(i) {
+  const r = { id: uid(), data: i.data || hojeISO(), valor: i.valor, desc: (i.desc || 'Entrada').slice(0, 40), prevista: !!i.prevista, criado: Date.now(), autor: quemSou() };
+  E.receitas.push(r);
+  const quando = r.data === hojeISO() ? '' : ` para ${r.data.split('-').reverse().slice(0, 2).join('/')}`;
+  const comentario = pick(r.prevista
+    ? ['Anotado como previsto. Só gasto quando cair, combinado? Dinheiro prometido não paga boleto.', 'Previsto anotado. Me avisa quando cair (“caiu o ' + r.desc.toLowerCase() + '”).']
+    : ['Dinheiro entrando, que alegria! Antes de comemorar, separa um pedaço pra reserva.', 'Entrou! Agora é não deixar sair tudo de novo. 😅']);
+  return `💰 ${r.prevista ? 'Vai entrar' : 'Entrou'}: ${r.desc} **+${brl(r.valor)}**${quando}\n\n${comentario}`;
+}
+
+function confirmarReceita(desc) {
+  const alvo = Interpretador.norm(desc || '');
+  const previstas = E.receitas.filter((r) => r.prevista);
+  const r = previstas.find((x) => Interpretador.norm(x.desc).includes(alvo) || (alvo && alvo.includes(Interpretador.norm(x.desc))));
+  if (!r) return { txt: alvo ? `Não achei “${desc}” nas entradas previstas. Se entrou dinheiro novo, me fala o valor: “recebi 300 de ${desc}”.` : 'O que caiu? Me fala o valor também, tipo “recebi 300 do freela”.' };
+  r.prevista = false;
+  r.data = r.data > hojeISO() ? hojeISO() : r.data;
+  return { txt: `✅ ${r.desc} entrou: **+${brl(r.valor)}**. Agora é dinheiro de verdade.`, mexeu: true };
+}
+
 /* ---------------- respostas locais ---------------- */
 function responderLocal(intencoes) {
   const partes = [];
@@ -166,6 +188,17 @@ function responderLocal(intencoes) {
       case 'consulta':
         partes.push(consultar(i));
         break;
+      case 'receita': {
+        partes.push(registrarReceita(i));
+        mexeuNoMes = true;
+        break;
+      }
+      case 'receitaRecebida': {
+        const r = confirmarReceita(i.desc);
+        partes.push(r.txt);
+        if (r.mexeu) mexeuNoMes = true;
+        break;
+      }
       case 'divida':
       case 'pagarParcela':
       case 'quitar':
@@ -203,8 +236,8 @@ function consultar({ sobre, cat }) {
   const diasRestantes = new Date(agora.getFullYear(), agora.getMonth() + 1, 0).getDate() - agora.getDate() + 1;
   switch (sobre) {
     case 'sobra': {
-      if (!E.salario) return 'Sem salário cadastrado eu não sei a sobra. Me fala: “meu salário é …”.';
-      const sobra = E.salario - d.total;
+      if (!d.renda) return 'Sem salário cadastrado eu não sei a sobra. Me fala: “meu salário é …”.';
+      const sobra = d.renda - d.total;
       if (sobra <= 0) return `Não sobra nada: você já passou ${brl(-sobra)} do salário. Modo sobrevivência ativado.`;
       return `Sobram **${brl(sobra)}** este mês. Dá uns **${brl(sobra / diasRestantes)} por dia** até o fim do mês.${E.meta ? ` (Já descontando a meta de guardar ${brl(E.meta)}, seriam ${brl(Math.max(sobra - E.meta, 0) / diasRestantes)} por dia.)` : ''}`;
     }
@@ -223,6 +256,11 @@ function consultar({ sobre, cat }) {
     }
     case 'vencimentos':
       return textoVencimentos();
+    case 'receitas': {
+      if (!d.receitas.length) return `Além do salário${E.salario ? ` (${brl(E.salario)})` : ''}, nada anotado para entrar este mês. Quando tiver, me fala: “vai entrar 500 do freela dia 15”.`;
+      return `Entradas além do salário este mês: **${brl(d.extrasRecebidas + d.extrasPrevistas)}**\n`
+        + d.receitas.map((r) => `• ${r.prevista ? '⏳' : '✅'} ${r.desc}: ${brl(r.valor)} (${r.data.split('-').reverse().slice(0, 2).join('/')})`).join('\n');
+    }
     case 'categoria': {
       const c = catPorId(cat);
       const itens = d.lanc.filter((l) => l.cat === cat);
@@ -246,7 +284,7 @@ function consultar({ sobre, cat }) {
     }
     default: {
       const c = conselho(d);
-      return `Resumo de ${agora.toLocaleDateString('pt-BR', { month: 'long' })}:\n• Salário: ${E.salario ? brl(E.salario) : 'não informado'}\n• Fixos e orçamentos: ${brl(d.totalFixos)}\n• Dia a dia: ${brl(d.variaveis)}${d.totalDividas ? `\n• Parcelas: ${brl(d.totalDividas)}` : ''}\n• Sobra: ${E.salario ? brl(E.salario - d.total) : '—'}\n\n${c.txt}`;
+      return `Resumo de ${agora.toLocaleDateString('pt-BR', { month: 'long' })}:\n• Salário: ${E.salario ? brl(E.salario) : 'não informado'}${d.receitas.length ? `\n• Entradas extras: ${brl(d.extrasRecebidas + d.extrasPrevistas)}${d.extrasPrevistas ? ` (${brl(d.extrasPrevistas)} previsto)` : ''}` : ''}\n• Fixos e orçamentos: ${brl(d.totalFixos)}\n• Dia a dia: ${brl(d.variaveis)}${d.totalDividas ? `\n• Parcelas: ${brl(d.totalDividas)}` : ''}\n• Sobra: ${d.renda ? brl(d.renda - d.total) : '—'}\n\n${c.txt}`;
     }
   }
 }
@@ -262,9 +300,10 @@ function contextoIA() {
     `Hoje é ${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (${hojeISO()}).`,
     `Salário líquido: ${E.salario ? brl(E.salario) : 'não informado'}. Meta de guardar: ${E.meta ? brl(E.meta) : 'não definida'}.`,
     `Gastos fixos deste mês:\n${d.fixos.map((f) => `- ${f.nome}: ${f.valorMes == null ? 'valor não definido' : brl(f.valorMes)}${f.gasto ? ` (lançado até agora: ${brl(f.gasto)})` : ''}${f.pago ? ' [pago]' : ''}`).join('\n')}`,
-    `Totais do mês (antes das ações desta mensagem): fixos e orçamentos ${brl(d.totalFixos)}, dia a dia ${brl(d.variaveis)}, no cartão ${brl(d.noCartao)}, total ${brl(d.total)}${E.salario ? `, sobra ${brl(E.salario - d.total)}` : ''}.`,
+    `Totais do mês (antes das ações desta mensagem): fixos e orçamentos ${brl(d.totalFixos)}, dia a dia ${brl(d.variaveis)}, no cartão ${brl(d.noCartao)}, total ${brl(d.total)}, renda do mês (salário + entradas) ${brl(d.renda)}${d.renda ? `, sobra ${brl(d.renda - d.total)}` : ''}.`,
     `Por categoria no mês: ${Object.entries(d.porCat).map(([k, v]) => `${k} ${brl(v)}`).join(', ') || 'nada ainda'}.`,
     `Últimos lançamentos (id | data | valor | categoria | descrição):\n${ultimos || 'nenhum'}`,
+    `Entradas além do salário neste mês: ${dadosMes(mesDeHoje()).receitas.map((r) => `${r.desc} ${brl(r.valor)} em ${r.data}${r.prevista ? ' (previsto)' : ' (recebido)'}`).join('; ') || 'nenhuma'}.`,
     `Dívidas e parcelas:\n${(E.dividas || []).map((dv) => '- ' + Dividas.descrever(dv).replace(/\*\*/g, '')).join('\n') || 'nenhuma'}`,
     `Vencimentos próximos: ${proximosVencimentos(7).map((v) => `${v.nome} dia ${v.dia}${v.atrasada ? ' (atrasada)' : ''}`).join(', ') || 'nenhum'}.`,
     `O que você já aprendeu sobre o jeito dela: ${E.memoria.length ? E.memoria.join('; ') : 'nada ainda'}.`,
@@ -291,6 +330,9 @@ O que você pode fazer, sempre por meio de "acoes":
 - Ajustar conta fixa do mês (condomínio, luz, internet...) ou criar uma nova: {"tipo":"fixo","nome":"Energia","valor":180,"pago":true}
 - Definir salário: {"tipo":"salario","valor":6500}   Definir meta de guardar: {"tipo":"meta","valor":500}
 - Apagar um lançamento: {"tipo":"apagar","id":"<id da lista>"}
+- Dinheiro ENTRANDO (recebi, vai entrar, me pagaram, vendi, reembolso, freela, 13º...): {"tipo":"receita","valor":1500,"descricao":"Freela","data":"AAAA-MM-DD","prevista":true}
+  "prevista" é true quando ainda não entrou (vai entrar, vão me pagar, dia futuro). Confirmar que uma prevista entrou: {"tipo":"receita_recebida","descricao":"Freela"}
+  Atenção: receita NUNCA é gasto nem dívida. Dívida é só quando a pessoa deve ou parcelou algo. Na dúvida se é entrada ou saída, pergunte.
 - Dívida parcelada (compra em X vezes, financiamento) ou atualizar uma existente pelo nome: {"tipo":"divida","nome":"Ar-condicionado","valorParcela":250,"totalParcelas":10,"parcelaAtual":3,"cartao":false,"dia":10}
   Dívida de valor único (empréstimo, dinheiro devido a alguém): {"tipo":"divida","nome":"Dívida com João","valorTotal":500}
   Compras parceladas vão para dívidas, não para "lancar". Se não souber em que parcela está, omita parcelaAtual (vale como 1ª parcela neste mês).
@@ -381,6 +423,14 @@ function executarAcoesIA(acoes) {
           parcelaAtual: num(a.parcelaAtual), valorTotal: num(a.valorTotal), cartao: a.cartao, dia: num(a.dia) })
         : a.tipo === 'pagar_parcela' ? pagarParcelaDe(a.nome) : a.tipo === 'quitar' ? quitarDivida(a.nome) : definirVencimento(a.nome, Number(a.dia));
       feitos.push(r.txt.split('\n\n')[0]);
+      if (r.mexeu) mexeu = true;
+    } else if (a.tipo === 'receita' && valor > 0) {
+      const data = /^\d{4}-\d{2}-\d{2}$/.test(a.data || '') ? a.data : hojeISO();
+      feitos.push(registrarReceita({ valor: Math.round(valor * 100) / 100, desc: String(a.descricao || 'Entrada'), data, prevista: a.prevista ?? data > hojeISO() }).split('\n\n')[0]);
+      mexeu = true;
+    } else if (a.tipo === 'receita_recebida') {
+      const r = confirmarReceita(String(a.descricao || ''));
+      feitos.push(r.txt);
       if (r.mexeu) mexeu = true;
     } else if (a.tipo === 'apagar' && a.id) {
       const l = E.lancamentos.find((x) => x.id === a.id);

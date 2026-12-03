@@ -67,6 +67,7 @@ function estadoInicial() {
     memoria: [],      // o que o conselheiro aprendeu sobre o seu jeito
     ia: { chave: '', modelo: '' },
     dividas: [],      // parcelas e dívidas (ver dividas.js)
+    receitas: [],     // { id, data, valor, desc, prevista } dinheiro entrando além do salário
   };
 }
 let E;
@@ -75,7 +76,7 @@ catch { E = estadoInicial(); }
 // completa dados salvos por versões antigas do app
 function migrar() {
   const base = estadoInicial();
-  for (const k of ['chat', 'memoria', 'ia', 'dividas']) if (E[k] == null) E[k] = base[k];
+  for (const k of ['chat', 'memoria', 'ia', 'dividas', 'receitas']) if (E[k] == null) E[k] = base[k];
   for (const f of E.fixos) {
     if (f.cat || f.cartao) continue;
     if (/^mercado/i.test(f.nome)) f.cat = 'mercado';
@@ -129,7 +130,12 @@ function dadosMes(chave) {
   const total = totalFixos + variaveis + totalDividas;
   const porCat = {};
   for (const l of lanc) porCat[l.cat] = (porCat[l.cat] || 0) + l.valor;
-  return { fixos, lanc, noCartao, foraCartao, totalFixos, variaveis, totalDividas, div, total, pendentes, porCat };
+  // entradas além do salário (as previstas também contam, mas aparecem separadas)
+  const receitas = (E.receitas || []).filter((r) => r.data.startsWith(chave)).sort((a, b) => a.data.localeCompare(b.data));
+  const extrasRecebidas = receitas.filter((r) => !r.prevista).reduce((s, r) => s + r.valor, 0);
+  const extrasPrevistas = receitas.filter((r) => r.prevista).reduce((s, r) => s + r.valor, 0);
+  const renda = (E.salario || 0) + extrasRecebidas + extrasPrevistas;
+  return { receitas, extrasRecebidas, extrasPrevistas, renda, fixos, lanc, noCartao, foraCartao, totalFixos, variaveis, totalDividas, div, total, pendentes, porCat };
 }
 
 /* ---------------- o conselheiro ---------------- */
@@ -180,12 +186,12 @@ const REACOES = {
 
 function conselho(d) {
   const tom = E.tom || 'sincero';
-  if (!E.salario) return { txt: pick(FALAS.semSalario[tom]), nivel: '' };
-  const pct = d.total / E.salario;
+  if (!d.renda) return { txt: pick(FALAS.semSalario[tom]), nivel: '' };
+  const pct = d.total / d.renda;
   const vars = {
     pct: Math.round(pct * 100) + '%',
-    sobra: brl(E.salario - d.total),
-    falta: brl(d.total - E.salario),
+    sobra: brl(d.renda - d.total),
+    falta: brl(d.total - d.renda),
   };
   let faixa, nivel = '';
   if (pct > 1) { faixa = 'estourou'; nivel = 'perigo'; }
@@ -195,7 +201,7 @@ function conselho(d) {
   else faixa = 'tranquilo';
   let txt = pick(FALAS[faixa][tom]).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
   if (E.meta && faixa !== 'estourou') {
-    const sobra = E.salario - d.total;
+    const sobra = d.renda - d.total;
     txt += sobra >= E.meta
       ? ` E a meta de guardar ${brl(E.meta)} ainda cabe. Guarda logo no começo do mês que dói menos.`
       : ` A meta de guardar ${brl(E.meta)} já não cabe, faltam ${brl(E.meta - Math.max(sobra, 0))}.`;
@@ -211,7 +217,7 @@ function conselho(d) {
 function reacaoLancamento(l, d) {
   let txt = pick(REACOES[l.cat] || REACOES.outros);
   if (E.salario && l.valor >= E.salario * 0.1) txt = `${brl(l.valor)} de uma vez? Isso é ${Math.round((l.valor / E.salario) * 100)}% do salário. ` + txt;
-  if (E.salario && d.total > E.salario) txt += ' E sim, o mês já passou do salário.';
+  if (d.renda && d.total > d.renda) txt += ' E sim, o mês já passou do que entra.';
   return txt;
 }
 
@@ -230,6 +236,14 @@ function render() {
 
   // resumo
   $('#r-salario').textContent = E.salario ? brl(E.salario) : 'definir';
+  $('#linha-extras').hidden = !d.receitas.length;
+  $('#r-extras').textContent = brl(d.extrasRecebidas + d.extrasPrevistas) + (d.extrasPrevistas ? ` (${brl(d.extrasPrevistas)} previsto)` : '');
+  $('#lista-receitas').innerHTML = d.receitas.length ? d.receitas.map((r) => `
+    <li class="${r.prevista ? 'prevista' : ''}">
+      <input type="checkbox" data-receber="${r.id}" ${r.prevista ? '' : 'checked'} aria-label="Já entrou">
+      <div class="info"><b>${esc(r.desc || 'Entrada')}</b><small>${r.data.split('-').reverse().slice(0, 2).join('/')}${r.prevista ? ' · previsto' : ' · recebido'}${r.autor ? ' · ' + esc(r.autor) : ''}</small></div>
+      <span class="valor positivo">+${brl(r.valor)}</span>
+      <button class="x" data-remover-receita="${r.id}" aria-label="Apagar">×</button></li>`).join('') : '<li class="vazio">Nenhuma entrada extra neste mês.</li>';
   $('#r-fixos').textContent = brl(d.totalFixos);
   $('#r-variaveis').textContent = brl(d.variaveis) + (d.noCartao ? ` (+${brl(d.noCartao)} no cartão)` : '');
   $('#r-dividas').textContent = brl(d.totalDividas) + (d.div.noCartaoMes ? ` (+${brl(d.div.noCartaoMes)} no cartão)` : '');
@@ -239,10 +253,10 @@ function render() {
   $('#lista-venc').innerHTML = venc.map((v) => `<li class="${v.atrasada ? 'atrasada' : ''}"><span>${v.tipo === 'divida' ? '💳' : '📌'}</span>
     <div class="info"><b>${esc(v.nome)}</b><small>${v.atrasada ? `atrasada (dia ${v.dia})` : v.dias === 0 ? 'vence hoje' : v.dias === 1 ? 'vence amanhã' : `vence dia ${v.dia}`}</small></div>
     <span class="valor">${v.valor != null ? brl(v.valor) : ''}</span></li>`).join('');
-  const sobra = (E.salario || 0) - d.total;
-  $('#r-sobra').textContent = E.salario ? brl(sobra) : '—';
-  $('#r-sobra').classList.toggle('negativo', E.salario && sobra < 0);
-  const pct = E.salario ? Math.min(d.total / E.salario, 1) : 0;
+  const sobra = d.renda - d.total;
+  $('#r-sobra').textContent = d.renda ? brl(sobra) : '—';
+  $('#r-sobra').classList.toggle('negativo', !!d.renda && sobra < 0);
+  const pct = d.renda ? Math.min(d.total / d.renda, 1) : 0;
   const barra = $('#barra-uso');
   barra.style.width = pct * 100 + '%';
   barra.className = c.nivel;
@@ -389,6 +403,10 @@ document.body.addEventListener('click', (ev) => {
     if (Number.isNaN(v)) { toast('Não entendi esse número.'); return; }
     f.valor = v;
     salvar(); render();
+  } else if (t.dataset.removerReceita) {
+    if (!confirm('Apagar esta entrada?')) return;
+    E.receitas = E.receitas.filter((r) => r.id !== t.dataset.removerReceita);
+    salvar(); render();
   } else if (t.dataset.diaFixo) {
     const f = E.fixos.find((x) => x.id === t.dataset.diaFixo);
     const r = prompt(`${f.nome}: vence todo dia… (1 a 31, vazio para tirar)`, f.dia ?? '');
@@ -404,6 +422,24 @@ document.body.addEventListener('click', (ev) => {
     salvar(); render();
   }
 });
+
+document.body.addEventListener('change', (ev) => {
+  const r = E.receitas.find((x) => x.id === ev.target.dataset.receber);
+  if (!r) return;
+  r.prevista = !ev.target.checked;
+  salvar(); render();
+  if (ev.target.checked) toast(pick(['Dinheiro na conta! Agora segura ele aí. 💰', 'Entrou! Antes de gastar, separa a parte da reserva.']));
+});
+
+$('#form-receita').onsubmit = (ev) => {
+  ev.preventDefault();
+  const valor = lerValor($('#rc-valor').value);
+  if (!(valor > 0)) { toast('Valor inválido.'); return; }
+  const data = $('#rc-data').value || hojeISO();
+  E.receitas.push({ id: uid(), data, valor, desc: $('#rc-desc').value.trim() || 'Entrada', prevista: !$('#rc-recebido').checked || data > hojeISO(), criado: Date.now(), autor: quemSou() });
+  salvar(); ev.target.reset(); $('#rc-data').value = hojeISO(); $('#rc-recebido').checked = true; render();
+  toast('Entrada anotada. Dinheiro bom é dinheiro com destino.');
+};
 
 document.body.addEventListener('change', (ev) => {
   const t = ev.target;
@@ -461,6 +497,7 @@ $('#b-csv').onclick = () => {
   const num = (n) => (n == null ? '' : String(n).replace('.', ','));
   const linhas = [['tipo', 'data', 'descricao', 'categoria', 'valor', 'cartao/pago'].join(';')];
   for (const f of d.fixos) linhas.push(['fixo', chave, q(f.nome), 'fixo', num(f.valorMes), f.pago ? 'pago' : ''].join(';'));
+  for (const r of d.receitas) linhas.push(['entrada', r.data, q(r.desc), 'entrada', num(r.valor), r.prevista ? 'previsto' : 'recebido'].join(';'));
   for (const l of d.lanc) {
     const c = CATEGORIAS.find((x) => x.id === l.cat);
     linhas.push(['variavel', l.data, q(l.desc), q(c ? c.nome : l.cat), num(l.valor), l.cartao ? 'cartao' : ''].join(';'));
@@ -516,6 +553,7 @@ window.renderApp = () => render();
 /* ---------------- início ---------------- */
 Dividas.ligar();
 $('#q-data').value = hojeISO();
+$('#rc-data').value = hojeISO();
 renderChips();
 preencherAjustes();
 render();
