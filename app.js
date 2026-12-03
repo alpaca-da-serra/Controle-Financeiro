@@ -9,6 +9,7 @@ const CHAVE = 'grana-da-casa-v1';
 
 const CATEGORIAS = [
   { id: 'mercado', nome: 'Mercado', emoji: '🛒' },
+  { id: 'gasolina', nome: 'Gasolina', emoji: '⛽' },
   { id: 'comida', nome: 'Comer fora', emoji: '🍔' },
   { id: 'transporte', nome: 'Transporte', emoji: '🚗' },
   { id: 'casa', nome: 'Casa', emoji: '🏠' },
@@ -21,12 +22,12 @@ const CATEGORIAS = [
 // Gastos fixos iniciais (null = ainda não informado)
 const FIXOS_INICIAIS = [
   { nome: 'Condomínio', valor: null },
-  { nome: 'Mercado (orçamento)', valor: null },
+  { nome: 'Mercado (orçamento)', valor: null, cat: 'mercado' },
   { nome: 'Internet', valor: null },
   { nome: 'Energia', valor: null },
   { nome: 'IA', valor: null },
   { nome: 'Netflix + YouTube Premium', valor: null },
-  { nome: 'Gasolina (média)', valor: 850 },
+  { nome: 'Gasolina (média)', valor: 850, cat: 'gasolina' },
   { nome: 'Cartão de crédito (fatura média)', valor: 2500, cartao: true },
   { nome: 'Internet do celular', valor: 150 },
 ];
@@ -62,11 +63,25 @@ function estadoInicial() {
     fixos: FIXOS_INICIAIS.map((f) => ({ id: uid(), ...f })),
     meses: {},        // { 'AAAA-MM': { valores: {idFixo: n}, pagos: {idFixo: true} } }
     lancamentos: [],  // { id, data:'AAAA-MM-DD', valor, cat, desc, cartao }
+    chat: [],         // { de: 'eu'|'ia', txt, quando }
+    memoria: [],      // o que o conselheiro aprendeu sobre o seu jeito
+    ia: { chave: '', modelo: '' },
   };
 }
 let E;
 try { E = JSON.parse(localStorage.getItem(CHAVE)) || estadoInicial(); }
 catch { E = estadoInicial(); }
+// completa dados salvos por versões antigas do app
+function migrar() {
+  const base = estadoInicial();
+  for (const k of ['chat', 'memoria', 'ia']) if (E[k] == null) E[k] = base[k];
+  for (const f of E.fixos) {
+    if (f.cat || f.cartao) continue;
+    if (/^mercado/i.test(f.nome)) f.cat = 'mercado';
+    else if (/^gasolina/i.test(f.nome)) f.cat = 'gasolina';
+  }
+}
+migrar();
 const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(E));
 
 let mesAtual = new Date();
@@ -83,16 +98,26 @@ function dadosMes(chave) {
   });
   const noCartao = lanc.filter((l) => l.cartao).reduce((s, l) => s + l.valor, 0);
   const foraCartao = lanc.filter((l) => !l.cartao).reduce((s, l) => s + l.valor, 0);
+  // gastos fora do cartão por categoria (para os orçamentos como mercado e gasolina)
+  const gastoCat = {};
+  for (const l of lanc) if (!l.cartao) gastoCat[l.cat] = (gastoCat[l.cat] || 0) + l.valor;
+  const catsOrcamento = new Set(fixos.filter((f) => f.cat).map((f) => f.cat));
   let totalFixos = 0;
   let pendentes = 0;
   for (const f of fixos) {
-    if (f.valorMes == null) { pendentes++; continue; }
-    // A fatura do cartão é o maior entre a média e o que já foi lançado no cartão
-    totalFixos += f.cartao ? Math.max(f.valorMes, noCartao) : f.valorMes;
+    f.gasto = f.cartao ? noCartao : f.cat ? gastoCat[f.cat] || 0 : null;
+    if (f.valorMes == null) {
+      pendentes++;
+      if (f.cat) totalFixos += f.gasto;
+      continue;
+    }
+    // Cartão e orçamentos: conta o maior entre o valor previsto e o que já foi lançado
+    totalFixos += f.gasto != null ? Math.max(f.valorMes, f.gasto) : f.valorMes;
   }
   const temFixoCartao = fixos.some((f) => f.cartao && f.valorMes != null);
   // Compras no cartão já estão “dentro” da fatura; só contam à parte se não houver fixo de cartão
-  const variaveis = foraCartao + (temFixoCartao ? 0 : noCartao);
+  const variaveis = lanc.filter((l) => !l.cartao && !catsOrcamento.has(l.cat)).reduce((s, l) => s + l.valor, 0)
+    + (temFixoCartao ? 0 : noCartao);
   const total = totalFixos + variaveis;
   const porCat = {};
   for (const l of lanc) porCat[l.cat] = (porCat[l.cat] || 0) + l.valor;
@@ -134,6 +159,7 @@ const FALAS = {
 };
 
 const REACOES = {
+  gasolina: ['Gasolina anotada. Dá para juntar os trajetos da semana?', 'Tanque cheio, bolso mais leve. Anotado.'],
   mercado: ['Mercado é necessário. Só confere se não entrou chocolate “de brinde”.', 'Comida em casa: a decisão mais rica que existe.'],
   comida: ['Delivery de novo? O fogão tá se sentindo abandonado.', 'Comer fora é bom. Comer fora toda hora é um financiamento.'],
   transporte: ['Anotado. Gasolina não está barata para ninguém.', 'Rodar custa. Dá para juntar trajetos?'],
@@ -179,6 +205,7 @@ function reacaoLancamento(l, d) {
 
 /* ---------------- renderização ---------------- */
 function render() {
+  if (typeof renderChat === 'function') renderChat();
   const chave = chaveMes(mesAtual);
   const d = dadosMes(chave);
   const titulo = mesAtual.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
@@ -221,7 +248,7 @@ function render() {
   $('#lista-fixos-mes').innerHTML = d.fixos.map((f) => `
     <li class="${f.pago ? 'pago' : ''}">
       <input type="checkbox" data-pagar="${f.id}" ${f.pago ? 'checked' : ''} aria-label="Pago">
-      <div class="info"><b>${esc(f.nome)}</b>${f.cartao && d.noCartao ? `<small>${brl(d.noCartao)} já lançado no cartão</small>` : ''}</div>
+      <div class="info"><b>${esc(f.nome)}</b>${f.gasto ? `<small>${brl(f.gasto)} já lançado${f.cartao ? ' no cartão' : ''}</small>` : ''}</div>
       <button class="valor ${f.valorMes == null ? 'definir' : ''}" data-ajustar="${f.id}">${f.valorMes == null ? 'definir' : brl(f.valorMes)}</button>
     </li>`).join('');
 
@@ -235,7 +262,7 @@ function render() {
 
   // modelo de fixos
   $('#lista-fixos').innerHTML = E.fixos.map((f) => `
-    <li><div class="info"><b>${esc(f.nome)}</b>${f.cartao ? '<small>Fatura do cartão: compras lançadas “no cartão” entram aqui</small>' : ''}</div>
+    <li><div class="info"><b>${esc(f.nome)}</b>${f.cartao ? '<small>Fatura do cartão: compras lançadas “no cartão” entram aqui</small>' : f.cat ? '<small>Orçamento: os lançamentos dessa categoria entram aqui</small>' : ''}</div>
       <button class="valor ${f.valor == null ? 'definir' : ''}" data-editar="${f.id}">${f.valor == null ? 'definir' : brl(f.valor)}</button>
       <button class="x" data-remover-fixo="${f.id}" aria-label="Remover">×</button></li>`).join('');
 }
@@ -366,6 +393,8 @@ function preencherAjustes() {
   $('#a-salario').value = E.salario ?? '';
   $('#a-meta').value = E.meta ?? '';
   $('#a-tom').value = E.tom || 'sincero';
+  $('#a-chave').value = E.ia.chave || '';
+  $('#a-modelo').value = E.ia.modelo || '';
 }
 $('#form-ajustes').onsubmit = (ev) => {
   ev.preventDefault();
@@ -373,6 +402,8 @@ $('#form-ajustes').onsubmit = (ev) => {
   const m = lerValor($('#a-meta').value);
   if (Number.isNaN(s) || Number.isNaN(m)) { toast('Algum número ficou esquisito. Confere aí.'); return; }
   E.salario = s; E.meta = m; E.tom = $('#a-tom').value;
+  E.ia.chave = $('#a-chave').value.trim();
+  E.ia.modelo = $('#a-modelo').value.trim();
   salvar(); render();
   toast('Salvo! Agora eu sei com quanto a gente está brincando.');
 };
@@ -383,7 +414,7 @@ function baixar(nome, conteudo, tipo) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-$('#b-export').onclick = () => baixar(`grana-backup-${hojeISO()}.json`, JSON.stringify(E, null, 2), 'application/json');
+$('#b-export').onclick = () => baixar(`grana-backup-${hojeISO()}.json`, JSON.stringify({ ...E, ia: { ...E.ia, chave: '' } }, null, 2), 'application/json');
 $('#b-csv').onclick = () => {
   const chave = chaveMes(mesAtual);
   const d = dadosMes(chave);
@@ -404,8 +435,10 @@ $('#b-import').onchange = async (ev) => {
     const novo = JSON.parse(await arq.text());
     if (!Array.isArray(novo.fixos) || !Array.isArray(novo.lancamentos)) throw new Error('formato');
     if (!confirm('Substituir os dados deste aparelho pelo backup?')) return;
+    const chave = E.ia && E.ia.chave; // o backup não leva a chave da IA
     E = { ...estadoInicial(), ...novo };
-    salvar(); preencherAjustes(); render();
+    if (chave && !(E.ia && E.ia.chave)) E.ia = { ...(E.ia || {}), chave };
+    migrar(); salvar(); preencherAjustes(); render();
     toast('Backup restaurado. Tudo de volta, inclusive as culpas.');
   } catch {
     toast('Esse arquivo não parece um backup do Grana da Casa.');

@@ -23,8 +23,24 @@
   </header>
 
   <main>
+    <!-- ABA: CONVERSA -->
+    <section id="aba-conversa" class="aba ativa">
+      <div id="chat" class="chat" aria-live="polite"></div>
+      <div id="sugestoes" class="chips sugestoes">
+        <button type="button">Quanto sobra?</button>
+        <button type="button">Resumo do mês</button>
+        <button type="button">Contas que faltam pagar</button>
+        <button type="button">Onde estou gastando mais?</button>
+        <button type="button">Apaga o último</button>
+      </div>
+      <form id="form-chat" class="barra-chat" autocomplete="off">
+        <textarea id="c-texto" rows="1" placeholder="Ex.: gastei 50 no mercado no cartão" aria-label="Mensagem"></textarea>
+        <button class="enviar" type="submit" aria-label="Enviar">➤</button>
+      </form>
+    </section>
+
     <!-- ABA: HOJE -->
-    <section id="aba-hoje" class="aba ativa">
+    <section id="aba-hoje" class="aba">
       <div class="card conselheiro">
         <div class="avatar" aria-hidden="true">🦙</div>
         <p id="conselho">Carregando sabedoria financeira…</p>
@@ -34,7 +50,7 @@
         <div class="barra"><div id="barra-uso"></div></div>
         <div class="linhas">
           <div><span>Salário</span><strong id="r-salario">—</strong></div>
-          <div><span>Fixos</span><strong id="r-fixos">—</strong></div>
+          <div><span>Fixos e orçamentos</span><strong id="r-fixos">—</strong></div>
           <div><span>Dia a dia</span><strong id="r-variaveis">—</strong></div>
           <div class="sobra"><span>Sobra</span><strong id="r-sobra">—</strong></div>
         </div>
@@ -111,8 +127,21 @@
             <option value="sem-filtro">Sem filtro (para quem pediu)</option>
           </select>
         </label>
+        <h2 class="sub">Inteligência artificial (opcional e grátis)</h2>
+        <p class="nota">Sem chave, eu entendo frases simples de gasto sozinho, até sem internet. Com uma chave grátis do Google Gemini, viro uma IA de verdade: entendo qualquer jeito de escrever, converso, dou conselhos e vou aprendendo o seu estilo. <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Pegar chave grátis</a></p>
+        <label>Chave do Gemini
+          <input id="a-chave" type="password" placeholder="Cole aqui (começa com AIza…)" autocomplete="off" spellcheck="false">
+        </label>
+        <label>Modelo (deixe vazio para escolher sozinho)
+          <input id="a-modelo" placeholder="automático" spellcheck="false">
+        </label>
         <button class="primario" type="submit">Salvar</button>
       </form>
+      <div class="card">
+        <h2>Conversa</h2>
+        <button id="b-limpar-chat" class="botao-simples">Limpar histórico da conversa</button>
+        <button id="b-esquecer" class="botao-simples">Esquecer o que aprendi sobre você</button>
+      </div>
       <div class="card">
         <h2>Backup</h2>
         <p class="nota">Os dados ficam só neste aparelho. Faça backup de vez em quando (e antes de trocar de celular).</p>
@@ -130,7 +159,8 @@
   </main>
 
   <nav class="abas" role="tablist">
-    <button data-aba="hoje" class="ativa">🏠<span>Hoje</span></button>
+    <button data-aba="conversa" class="ativa">💬<span>Conversa</span></button>
+    <button data-aba="hoje">🏠<span>Resumo</span></button>
     <button data-aba="mes">📅<span>Mês</span></button>
     <button data-aba="fixos">📌<span>Fixos</span></button>
     <button data-aba="ajustes">⚙️<span>Ajustes</span></button>
@@ -138,6 +168,8 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
+  <script src="interpretador.js"></script>
   <script src="app.js"></script>
+  <script src="chat.js"></script>
 </body>
 </html>

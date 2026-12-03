@@ -6,14 +6,40 @@ Controle de gastos da casa, feito para usar no celular todo dia, com um conselhe
 - **Privado**: os dados ficam só no seu aparelho (não vão para nenhum servidor).
 - **Funciona offline** e pode ser instalado na tela inicial como um app.
 
-## O que dá para fazer
+## Conversa: fale como fala com uma IA 💬
+
+A tela principal é um chat. Você escreve do seu jeito e o conselheiro entende, anota e comenta:
+
+- `gastei 50 no mercado no cartão`
+- `uber 23,90 ontem e ifood 62`
+- `paguei a luz 180` (atualiza a conta fixa do mês e marca como paga)
+- `meu salário é 6500` · `minha meta é guardar 500`
+- `quanto sobra?` · `quais contas faltam pagar?` · `onde estou gastando mais?`
+- `apaga o último`
+
+Funciona de dois jeitos:
+
+1. **Sem nada configurado**: um interpretador próprio entende frases de gasto em português, até sem internet.
+2. **Com IA de verdade (grátis)**: cole uma chave gratuita do Google Gemini em **Ajustes**. Aí ele entende qualquer jeito de escrever, conversa sobre qualquer assunto de dinheiro, dá conselhos e vai aprendendo o seu estilo.
+
+### Como pegar a chave grátis do Gemini
+1. Entre em https://aistudio.google.com/apikey com sua conta Google.
+2. Clique em **Create API key** (Criar chave de API) e copie a chave (começa com `AIza…`).
+3. No app: **Ajustes → Chave do Gemini → cole → Salvar**.
+
+A chave fica guardada só no seu celular e não vai no backup. O plano gratuito tem um limite de mensagens por dia (sobra para o uso normal). Se o limite acabar, o app responde no modo simples até o dia seguinte. No plano gratuito, o Google pode usar as conversas para melhorar os produtos dele, então evite mandar dados sensíveis como senha ou número de cartão.
+
+## As outras abas
 
 | Aba | Para quê |
 | --- | --- |
-| 🏠 **Hoje** | Lançar um gasto em segundos (valor, categoria, “no cartão”), ver quanto sobra do salário e ouvir o conselheiro. |
+| 🏠 **Resumo** | Lançar um gasto em segundos (valor, categoria, “no cartão”), ver quanto sobra do salário e ouvir o conselheiro. |
 | 📅 **Mês** | Contas fixas do mês (marcar como paga, ajustar o valor só daquele mês, ex.: energia), gastos por categoria e lista completa. Use ‹ › no topo para navegar entre meses. |
 | 📌 **Fixos** | Lista modelo de gastos fixos que entra todo mês. Adicionar, editar ou remover. |
-| ⚙️ **Ajustes** | Salário líquido, meta de guardar, jeito do conselheiro, backup e planilha CSV. |
+| ⚙️ **Ajustes** | Salário líquido, meta de guardar, jeito do conselheiro, chave da IA, backup e planilha CSV. |
+
+### Orçamentos (mercado e gasolina)
+“Mercado (orçamento)” e “Gasolina (média)” funcionam como orçamento: o que você lança nessas categorias vai sendo descontado deles, e o mês considera o **maior** valor entre o previsto e o que já foi gasto.
 
 ### Como o cartão de crédito é contado
 O gasto fixo “Cartão de crédito (fatura média)” representa a fatura. Quando você lança uma compra marcando **no cartão**, ela vai para dentro dessa fatura (não é contada duas vezes). A fatura considerada no mês é o **maior** valor entre a média cadastrada e o que você já lançou no cartão.
