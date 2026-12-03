@@ -56,16 +56,21 @@
       </div>
 
       <div class="card resumo">
-        <div class="barra"><div id="barra-uso"></div></div>
+        <div class="comparativo">
+          <div class="cmp"><span>Receita</span><div class="barra"><div id="barra-receita"></div></div><strong id="r-receita" class="positivo">—</strong></div>
+          <div class="cmp"><span>Gastos</span><div class="barra"><div id="barra-uso"></div></div><strong id="r-gastos">—</strong></div>
+        </div>
         <div class="linhas">
-          <div><span>Salário</span><strong id="r-salario">—</strong></div>
-          <div id="linha-extras" hidden><span>Entradas extras</span><strong id="r-extras" class="positivo">—</strong></div>
-          <div><span>Fixos e orçamentos</span><strong id="r-fixos">—</strong></div>
-          <div><span>Dia a dia</span><strong id="r-variaveis">—</strong></div>
-          <div id="linha-dividas" hidden><span>Parcelas</span><strong id="r-dividas">—</strong></div>
+          <div><span>💼 Salário</span><strong id="r-salario" class="positivo">—</strong></div>
+          <div id="linha-extras" hidden><span>💰 Outras entradas</span><strong id="r-extras" class="positivo">—</strong></div>
+          <div><span>📌 Fixos e orçamentos</span><strong id="r-fixos">—</strong></div>
+          <div><span>🛒 Dia a dia</span><strong id="r-variaveis">—</strong></div>
+          <div id="linha-dividas" hidden><span>💳 Parcelas</span><strong id="r-dividas">—</strong></div>
           <div class="sobra"><span>Sobra</span><strong id="r-sobra">—</strong></div>
+          <div id="linha-dia" hidden><span>Pode gastar por dia</span><strong id="r-dia">—</strong></div>
         </div>
         <p id="r-ritmo" class="nota"></p>
+        <p id="r-comparacao" class="nota"></p>
       </div>
 
       <div id="card-venc" class="card" hidden>
@@ -73,19 +78,22 @@
         <ul id="lista-venc" class="lista"></ul>
       </div>
 
-      <form id="form-rapido" class="card" autocomplete="off">
-        <h2>Gastei agora</h2>
+      <form id="form-rapido" class="card" autocomplete="off" data-modo="gasto">
+        <div class="modo" role="tablist" aria-label="Tipo">
+          <button type="button" data-modo="gasto" aria-selected="true">💸 Gastei</button>
+          <button type="button" data-modo="entrada" aria-selected="false">💰 Entrou</button>
+        </div>
         <div class="valor-grande">
           <span>R$</span>
           <input id="q-valor" inputmode="decimal" placeholder="0,00" aria-label="Valor" required>
         </div>
-        <div id="q-cats" class="chips" role="radiogroup" aria-label="Categoria"></div>
+        <div id="q-cats" class="chips so-gasto" role="radiogroup" aria-label="Categoria"></div>
         <input id="q-desc" placeholder="O quê? (opcional)" maxlength="60">
         <div class="linha-form">
           <input id="q-data" type="date" aria-label="Data">
-          <label class="toggle"><input id="q-cartao" type="checkbox"> no cartão</label>
+          <label class="toggle so-gasto"><input id="q-cartao" type="checkbox"> no cartão</label>
         </div>
-        <button class="primario" type="submit">Lançar</button>
+        <button id="q-botao" class="primario" type="submit">Lançar gasto</button>
       </form>
 
       <div class="card">
@@ -102,19 +110,19 @@
         <ul id="lista-fixos-mes" class="lista"></ul>
       </div>
       <div class="card">
-        <h2>Entradas do mês 💰</h2>
-        <p class="nota">Dinheiro além do salário. Marque quando o previsto entrar.</p>
+        <h2>Receitas do mês 💰</h2>
+        <p class="nota">Tudo o que entra: salário, freela, vendas, reembolsos, Pix… Marque quando o previsto entrar.</p>
         <ul id="lista-receitas" class="lista"></ul>
         <form id="form-receita" autocomplete="off" class="form-mini">
           <div class="linha-form">
             <input id="rc-valor" inputmode="decimal" placeholder="Valor" required>
-            <input id="rc-desc" placeholder="De onde? (ex.: freela)" maxlength="40">
+            <input id="rc-desc" placeholder="De onde? (ex.: salário, freela)" maxlength="40">
           </div>
           <div class="linha-form">
             <input id="rc-data" type="date" aria-label="Data">
             <label class="toggle"><input id="rc-recebido" type="checkbox" checked> já entrou</label>
           </div>
-          <button class="primario" type="submit">Adicionar entrada</button>
+          <button class="primario" type="submit">Adicionar receita</button>
         </form>
       </div>
       <div class="card">

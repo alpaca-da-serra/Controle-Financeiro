@@ -40,6 +40,14 @@ A aba **Dívidas** guarda compras parceladas, financiamentos e empréstimos. Dá
 - Parcelas fora do cartão entram no saldo do mês e podem ser marcadas como pagas, como as contas fixas.
 - O resumo mostra quanto você ainda deve no total e em que mês fica livre das parcelas, com uma dica do conselheiro.
 
+## Receitas (tudo o que entra) 💰
+
+- A **Receita** do mês é o salário cadastrado + tudo o que entrou ou vai entrar (freela, Pix, vendas, reembolsos…). No Resumo ela aparece numa barra verde, ao lado da barra dos gastos.
+- Pelo chat, qualquer frase de dinheiro entrando vira receita: “entrou 200 do Pix da Maria”, “pingou 300 do freela”, “vai entrar 1500 dia 20”.
+- O salário fixo só muda quando você diz quanto ele é (“meu salário é 6500”) ou em Ajustes. Se disser “entrou 450 do salário” ou “caiu o salário”, isso é anotado como salário recebido, sem somar em dobro.
+- No Resumo também dá para trocar o “Gastei” por “Entrou” e anotar uma receita em dois toques.
+- O Resumo mostra quanto dá para gastar por dia até o fim do mês (já guardando a meta) e compara o dia a dia com o mês anterior.
+
 ## Vencimentos e lembretes ⏰
 
 Contas fixas e parcelas podem ter dia de vencimento: pelo botão “vence?” na aba Fixos, pelo formulário de dívidas ou falando `condomínio vence dia 10`. O Resumo mostra o que vence nos próximos 7 dias, e quando algo vence hoje, amanhã ou está atrasado, o conselheiro deixa um lembrete na conversa.

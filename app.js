@@ -130,12 +130,18 @@ function dadosMes(chave) {
   const total = totalFixos + variaveis + totalDividas;
   const porCat = {};
   for (const l of lanc) porCat[l.cat] = (porCat[l.cat] || 0) + l.valor;
-  // entradas além do salário (as previstas também contam, mas aparecem separadas)
+  // receita do mês: salário + tudo o que entrou ou vai entrar (as previstas contam, mas aparecem separadas)
   const receitas = (E.receitas || []).filter((r) => r.data.startsWith(chave)).sort((a, b) => a.data.localeCompare(b.data));
-  const extrasRecebidas = receitas.filter((r) => !r.prevista).reduce((s, r) => s + r.valor, 0);
-  const extrasPrevistas = receitas.filter((r) => r.prevista).reduce((s, r) => s + r.valor, 0);
-  const renda = (E.salario || 0) + extrasRecebidas + extrasPrevistas;
-  return { receitas, extrasRecebidas, extrasPrevistas, renda, fixos, lanc, noCartao, foraCartao, totalFixos, variaveis, totalDividas, div, total, pendentes, porCat };
+  const soma = (lista) => lista.reduce((s, r) => s + r.valor, 0);
+  const extras = receitas.filter((r) => !r.salario);
+  const extrasRecebidas = soma(extras.filter((r) => !r.prevista));
+  const extrasPrevistas = soma(extras.filter((r) => r.prevista));
+  // entradas marcadas como salário (ex.: "caiu o salário", adiantamento) não somam em dobro:
+  // o salário do mês é o maior entre o cadastrado e o que já foi anotado como salário
+  const salarioAnotado = soma(receitas.filter((r) => r.salario));
+  const salarioMes = Math.max(E.salario || 0, salarioAnotado);
+  const renda = salarioMes + extrasRecebidas + extrasPrevistas;
+  return { receitas, extrasRecebidas, extrasPrevistas, salarioMes, salarioAnotado, renda, fixos, lanc, noCartao, foraCartao, totalFixos, variaveis, totalDividas, div, total, pendentes, porCat };
 }
 
 /* ---------------- o conselheiro ---------------- */
@@ -151,18 +157,18 @@ const FALAS = {
     'sem-filtro': ['Tá indo bem. Estranho. Vou ficar de olho mesmo assim.', 'Números bonitos. Não estraga tudo no fim de semana.'],
   },
   atencao: {
-    carinho: ['Já foi mais da metade do salário. Nada de pânico, mas bora segurar o ritmo, combinado?'],
-    sincero: ['Passou da metade do salário. A partir daqui cada “só um lanchinho” conta.', 'Metade do dinheiro já tem dono. A outra metade quer muito ter também.'],
-    'sem-filtro': ['Metade do salário evaporou. Pergunta sincera: precisava mesmo?'],
+    carinho: ['Já foi mais da metade do que entra. Nada de pânico, mas bora segurar o ritmo, combinado?'],
+    sincero: ['Passou da metade do que entra. A partir daqui cada “só um lanchinho” conta.', 'Metade do dinheiro já tem dono. A outra metade quer muito ter também.'],
+    'sem-filtro': ['Metade do que entra evaporou. Pergunta sincera: precisava mesmo?'],
   },
   alerta: {
-    carinho: ['Ei, já tá em {pct} do salário. Vamos dar uma pausa nos gastos extras? Eu sei que você consegue.'],
-    sincero: ['{pct} do salário comprometido. Sinal amarelo piscando. Corta delivery e compra por impulso até o mês virar.', 'Faltam {sobra} até o fundo do poço. Hora de modo econômico.'],
-    'sem-filtro': ['{pct} do salário. Seu cartão tá pedindo arrego. Fecha o app de compras. Agora.'],
+    carinho: ['Ei, já tá em {pct} do que entra. Vamos dar uma pausa nos gastos extras? Eu sei que você consegue.'],
+    sincero: ['{pct} do que entra comprometido. Sinal amarelo piscando. Corta delivery e compra por impulso até o mês virar.', 'Faltam {sobra} até o fundo do poço. Hora de modo econômico.'],
+    'sem-filtro': ['{pct} do que entra. Seu cartão tá pedindo arrego. Fecha o app de compras. Agora.'],
   },
   limite: {
     carinho: ['Chegamos bem pertinho do limite ({pct}). Daqui até o fim do mês, só o essencial, tá? Tô contigo.'],
-    sincero: ['{pct} do salário. Isso aqui não é mais alerta, é sirene. Só o essencial até o próximo pagamento.'],
+    sincero: ['{pct} do que entra. Isso aqui não é mais alerta, é sirene. Só o essencial até o próximo pagamento.'],
     'sem-filtro': ['{pct}. Eu não vou nem fazer piada. Para tudo que não for comida, remédio e conta.'],
   },
   estourou: {
@@ -235,15 +241,20 @@ function render() {
   $('.conselheiro').className = 'card conselheiro ' + c.nivel;
 
   // resumo
-  $('#r-salario').textContent = E.salario ? brl(E.salario) : 'definir';
-  $('#linha-extras').hidden = !d.receitas.length;
-  $('#r-extras').textContent = brl(d.extrasRecebidas + d.extrasPrevistas) + (d.extrasPrevistas ? ` (${brl(d.extrasPrevistas)} previsto)` : '');
-  $('#lista-receitas').innerHTML = d.receitas.length ? d.receitas.map((r) => `
+  $('#r-salario').textContent = d.salarioMes ? brl(d.salarioMes) : 'definir';
+  $('#r-salario').classList.toggle('positivo', !!d.salarioMes);
+  $('#linha-extras').hidden = !(d.extrasRecebidas + d.extrasPrevistas);
+  $('#r-extras').innerHTML = brl(d.extrasRecebidas + d.extrasPrevistas) + (d.extrasPrevistas ? `<small>${brl(d.extrasPrevistas)} ainda vai entrar</small>` : '');
+  const salarioLinha = E.salario && d.salarioAnotado < E.salario
+    ? `<li class="${d.salarioAnotado ? '' : 'prevista'}"><span>💼</span>
+      <div class="info"><b>${d.salarioAnotado ? 'Resto do salário' : 'Salário (todo mês)'}</b><small>${d.salarioAnotado ? `de ${brl(E.salario)} · ainda vai entrar` : 'previsto · valor em Ajustes'}</small></div>
+      <span class="valor positivo">+${brl(E.salario - d.salarioAnotado)}</span></li>` : '';
+  $('#lista-receitas').innerHTML = salarioLinha + (d.receitas.length ? d.receitas.map((r) => `
     <li class="${r.prevista ? 'prevista' : ''}">
       <input type="checkbox" data-receber="${r.id}" ${r.prevista ? '' : 'checked'} aria-label="Já entrou">
-      <div class="info"><b>${esc(r.desc || 'Entrada')}</b><small>${r.data.split('-').reverse().slice(0, 2).join('/')}${r.prevista ? ' · previsto' : ' · recebido'}${r.autor ? ' · ' + esc(r.autor) : ''}</small></div>
+      ${r.salario ? '<span>💼</span>' : ''}<div class="info"><b>${esc(r.desc || 'Entrada')}</b><small>${r.data.split('-').reverse().slice(0, 2).join('/')}${r.prevista ? ' · previsto' : ' · recebido'}${r.autor ? ' · ' + esc(r.autor) : ''}</small></div>
       <span class="valor positivo">+${brl(r.valor)}</span>
-      <button class="x" data-remover-receita="${r.id}" aria-label="Apagar">×</button></li>`).join('') : '<li class="vazio">Nenhuma entrada extra neste mês.</li>';
+      <button class="x" data-remover-receita="${r.id}" aria-label="Apagar">×</button></li>`).join('') : salarioLinha ? '' : '<li class="vazio">Nenhuma receita neste mês.</li>');
   $('#r-fixos').textContent = brl(d.totalFixos);
   $('#r-variaveis').textContent = brl(d.variaveis) + (d.noCartao ? ` (+${brl(d.noCartao)} no cartão)` : '');
   $('#r-dividas').textContent = brl(d.totalDividas) + (d.div.noCartaoMes ? ` (+${brl(d.div.noCartaoMes)} no cartão)` : '');
@@ -256,10 +267,15 @@ function render() {
   const sobra = d.renda - d.total;
   $('#r-sobra').textContent = d.renda ? brl(sobra) : '—';
   $('#r-sobra').classList.toggle('negativo', !!d.renda && sobra < 0);
-  const pct = d.renda ? Math.min(d.total / d.renda, 1) : 0;
+  // receita x gastos: as duas barras na mesma escala
+  const escala = Math.max(d.renda, d.total, 1);
+  $('#r-receita').textContent = d.renda ? brl(d.renda) : 'definir';
+  $('#r-gastos').textContent = brl(d.total);
+  $('#r-gastos').classList.toggle('negativo', !!d.renda && d.total > d.renda);
+  $('#barra-receita').style.width = (d.renda / escala) * 100 + '%';
   const barra = $('#barra-uso');
-  barra.style.width = pct * 100 + '%';
-  barra.className = c.nivel;
+  barra.style.width = (d.total / escala) * 100 + '%';
+  barra.className = d.renda && d.total > d.renda ? 'perigo' : '';
 
   // ritmo (só no mês corrente)
   const agora = new Date();
@@ -271,6 +287,35 @@ function render() {
     ritmo = `No ritmo atual (${brl(porDia)}/dia no dia a dia), o mês fecha com uns ${brl(porDia * diasNoMes)} de gastos variáveis.`;
   }
   $('#r-ritmo').textContent = ritmo;
+
+  // quanto dá para gastar por dia até o fim do mês (já tirando a meta de guardar)
+  const ehMesCorrente = chave === chaveMes(agora);
+  const diasRestantes = new Date(agora.getFullYear(), agora.getMonth() + 1, 0).getDate() - agora.getDate() + 1;
+  const livre = sobra - (E.meta || 0);
+  $('#linha-dia').hidden = !(ehMesCorrente && d.renda);
+  $('#r-dia').innerHTML = (livre > 0 ? brl(livre / diasRestantes) : 'nada 😬') + (E.meta ? '<small>já guardando a meta</small>' : '');
+  $('#r-dia').classList.toggle('negativo', livre <= 0);
+
+  // comparação com o mês anterior (só o dia a dia, que é onde dá para mexer)
+  const ant = new Date(mesAtual.getFullYear(), mesAtual.getMonth() - 1, 1);
+  const dAnt = dadosMes(chaveMes(ant));
+  const varAnt = dAnt.foraCartao + dAnt.noCartao;
+  let comp = '';
+  if (varAnt > 0) {
+    // no mês corrente, compara com o mesmo pedaço do mês anterior (até o mesmo dia)
+    const ateDia = ehMesCorrente ? agora.getDate() : 31;
+    const antAteHoje = dAnt.lanc.filter((l) => Number(l.data.slice(8)) <= ateDia).reduce((s2, l) => s2 + l.valor, 0);
+    const atual = d.foraCartao + d.noCartao;
+    const base = ehMesCorrente ? antAteHoje : varAnt;
+    if (base > 0) {
+      const dif = (atual - base) / base;
+      const nomeAnt = ant.toLocaleDateString('pt-BR', { month: 'long' });
+      comp = Math.abs(dif) < 0.05
+        ? `Dia a dia igual a ${nomeAnt}${ehMesCorrente ? ' até esta data' : ''}.`
+        : `Dia a dia ${dif > 0 ? '📈' : '📉'} ${Math.round(Math.abs(dif) * 100)}% ${dif > 0 ? 'acima' : 'abaixo'} de ${nomeAnt}${ehMesCorrente ? ' até esta data' : ''} (${brl(base)}).`;
+    }
+  }
+  $('#r-comparacao').textContent = comp;
 
   // últimos
   const ord = [...d.lanc].sort((a, b) => b.data.localeCompare(a.data) || b.id.localeCompare(a.id));
@@ -352,10 +397,38 @@ $('#q-cats').onclick = (ev) => {
   renderChips();
 };
 
+// entrada que é o próprio salário (ou um pedaço dele) não soma em dobro com o salário cadastrado
+const ehSalario = (txt) => /\b(salario|adiantamento|holerite|contracheque)\b/.test(Interpretador.norm(txt || ''));
+
+let modoRapido = 'gasto';
+document.querySelectorAll('#form-rapido .modo button').forEach((b) => {
+  b.onclick = () => {
+    modoRapido = b.dataset.modo;
+    $('#form-rapido').dataset.modo = modoRapido;
+    document.querySelectorAll('#form-rapido .modo button').forEach((x) => x.setAttribute('aria-selected', String(x === b)));
+    $('#q-desc').placeholder = modoRapido === 'entrada' ? 'De onde? (ex.: salário, freela, Pix do João)' : 'O quê? (opcional)';
+    $('#q-botao').textContent = modoRapido === 'entrada' ? 'Anotar receita' : 'Lançar gasto';
+    $('#q-valor').focus();
+  };
+});
+
 $('#form-rapido').onsubmit = (ev) => {
   ev.preventDefault();
   const valor = lerValor($('#q-valor').value);
   if (!valor || valor <= 0) { toast('Valor inválido. Zero reais eu também consigo gastar, mas não precisa anotar.'); return; }
+  if (modoRapido === 'entrada') {
+    const data = $('#q-data').value || hojeISO();
+    const desc = $('#q-desc').value.trim() || 'Entrada';
+    E.receitas.push({ id: uid(), data, valor, desc, prevista: data > hojeISO(), ...(ehSalario(desc) && { salario: true }), criado: Date.now(), autor: quemSou() });
+    salvar();
+    $('#q-valor').value = '';
+    $('#q-desc').value = '';
+    const [a, m] = data.split('-').map(Number);
+    mesAtual = new Date(a, m - 1, 1);
+    render();
+    toast(data > hojeISO() ? 'Anotado como previsto. Dinheiro prometido ainda não paga boleto.' : pick(['Entrou! 💰 Separa um pedaço pra reserva antes que ele fuja.', 'Receita anotada. Dinheiro bom é dinheiro com destino.']));
+    return;
+  }
   const l = {
     id: uid(),
     data: $('#q-data').value || hojeISO(),
@@ -436,7 +509,8 @@ $('#form-receita').onsubmit = (ev) => {
   const valor = lerValor($('#rc-valor').value);
   if (!(valor > 0)) { toast('Valor inválido.'); return; }
   const data = $('#rc-data').value || hojeISO();
-  E.receitas.push({ id: uid(), data, valor, desc: $('#rc-desc').value.trim() || 'Entrada', prevista: !$('#rc-recebido').checked || data > hojeISO(), criado: Date.now(), autor: quemSou() });
+  const desc = $('#rc-desc').value.trim() || 'Entrada';
+  E.receitas.push({ id: uid(), data, valor, desc, prevista: !$('#rc-recebido').checked || data > hojeISO(), ...(ehSalario(desc) && { salario: true }), criado: Date.now(), autor: quemSou() });
   salvar(); ev.target.reset(); $('#rc-data').value = hojeISO(); $('#rc-recebido').checked = true; render();
   toast('Entrada anotada. Dinheiro bom é dinheiro com destino.');
 };
