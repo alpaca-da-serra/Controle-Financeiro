@@ -42,11 +42,17 @@ A aba **Dívidas** guarda compras parceladas, financiamentos e empréstimos. Dá
 
 ## Receitas (tudo o que entra) 💰
 
-- A **Receita** do mês é o salário cadastrado + tudo o que entrou ou vai entrar (freela, Pix, vendas, reembolsos…). No Resumo ela aparece numa barra verde, ao lado da barra dos gastos.
+- A **Receita** do mês é uma coisa só: o salário cadastrado + tudo o que entrou ou vai entrar (freela, Pix, vendas, reembolsos…). No Resumo ela aparece numa barra verde, ao lado da barra dos gastos.
 - Pelo chat, qualquer frase de dinheiro entrando vira receita: “entrou 200 do Pix da Maria”, “pingou 300 do freela”, “vai entrar 1500 dia 20”.
 - O salário fixo só muda quando você diz quanto ele é (“meu salário é 6500”) ou em Ajustes. Se disser “entrou 450 do salário” ou “caiu o salário”, isso é anotado como salário recebido, sem somar em dobro.
 - No Resumo também dá para trocar o “Gastei” por “Entrou” e anotar uma receita em dois toques.
 - O Resumo mostra quanto dá para gastar por dia até o fim do mês (já guardando a meta) e compara o dia a dia com o mês anterior.
+
+## Apagar e corrigir pelo chat 🗑️
+
+- “apaga o ifood de ontem”, “tira o freela da receita”, “apaga a dívida do ar condicionado”, “remove a Netflix dos fixos”: apaga na hora e diz o que apagou.
+- “zera toda a receita”, “zera o mercado”, “apaga todos os gastos do mês”: pede confirmação antes (responda **sim** ou **não**).
+- Com a IA ligada, também dá para corrigir: “o ifood de ontem foi 52, não 45”.
 
 ## Vencimentos e lembretes ⏰
 

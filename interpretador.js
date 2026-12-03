@@ -247,6 +247,43 @@ const Interpretador = (() => {
     return d;
   }
 
+  /* ---------------- apagar e zerar ---------------- */
+  const VERBO_APAGAR = /^(?:(?:por favor|pf|pode|quero|preciso)\s+)?(?:(?:apagar|zerar|limpar|remover|tirar|excluir|deletar)\s+|(apaga|apague|zera|zere|limpa|limpe|remove|remova|tira|tire|exclui|exclua|deleta|delete|desconsidera|desconsidere)\b\s*)/;
+  const PALAVRAS_FORA_APAGAR = new Set('o a os as do da dos das de no na nos nas um uma esse essa este esta aquele aquela meu minha lancamento lancamentos gasto gastos item valor que eu lancei anotei coloquei por favor pf pode da lista toda todo todas todos tudo mes deste desse este ultimo ultima hoje ontem anteontem reais real r$'.split(' '));
+
+  function interpretarApagar(t, hoje) {
+    const m = t.match(VERBO_APAGAR);
+    if (!m) return null;
+    const resto = t.slice(m[0].length).trim();
+    // "apaga o último" continua sendo desfazer
+    if (/^(o |a )?(ultim[oa]|isso|esse|essa)( lancamento| gasto)?$/.test(resto)) return null;
+    if (/\b(conversa|chat|historico)\b/.test(resto)) return null;
+    const zera = /^(zera|zere|zerar|limpa|limpe|limpar)/.test(m[0].replace(/^(por favor|pf|pode|quero|preciso)\s+/, ''));
+    const tudo = zera || /\b(tod[oa]s?|tudo)\b/.test(resto);
+    let alvo = null;
+    if (/\b(receitas?|entradas?|renda|ganhos?)\b/.test(resto)) alvo = 'receitas';
+    else if (/\b(dividas?|parcelas?|parcelamentos?)\b/.test(resto)) alvo = 'dividas';
+    else if (/\b(fixos?|fixas?|contas? fixas?)\b/.test(resto)) alvo = 'fixos';
+    else if (/\b(gastos?|lancamentos?|despesas?)\b/.test(resto)) alvo = 'lancamentos';
+    const cat = acharCategoria(resto);
+    const mes = /\b(mes passado|ultimo mes)\b/.test(resto)
+      ? `${new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1).getFullYear()}-${String(new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1).getMonth() + 1).padStart(2, '0')}` : undefined;
+    if (tudo && (alvo === 'receitas' || alvo === 'dividas' || alvo === 'lancamentos' || (cat && alvo !== 'fixos'))) {
+      return { tipo: 'apagarTudo', alvo: alvo || 'lancamentos', cat: alvo && alvo !== 'lancamentos' ? undefined : cat || undefined, mes };
+    }
+    const num = resto.match(NUM);
+    const temData = /\b(hoje|ontem|anteontem|dia \d{1,2}|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/.test(resto);
+    const limpo = resto.replace(/\b(receitas?|entradas?|dividas?|parcelas?|fixos?|fixas?|contas?)\b/g, ' ');
+    const palavras = limpo.split(/[^a-z0-9]+/).filter((w) => w && !/\d/.test(w) && !PALAVRAS_FORA_APAGAR.has(w) && w.length > 1)
+      .filter((w) => !['segunda', 'terca', 'quarta', 'quinta', 'sexta', 'sabado', 'domingo', 'dia'].includes(w));
+    if (!palavras.length && !num && !cat) return null;
+    const r = { tipo: 'apagar', alvo, palavras, data: temData ? acharData(resto, hoje) : undefined };
+    if (num) r.valor = lerNumero(num);
+    if (cat && !palavras.some((w) => w.length > 2)) r.cat = cat; else if (cat) r.cat = cat;
+    for (const k of Object.keys(r)) if (r[k] === undefined || r[k] === null) delete r[k];
+    return r;
+  }
+
   /**
    * @param {string} texto    o que a pessoa escreveu
    * @param {object} ctx      { fixos, hoje: Date }
@@ -279,6 +316,10 @@ const Interpretador = (() => {
     if (/^(ja )?(caiu|entrou|recebi|chegou|pingou)\b/.test(t) && !/\d/.test(t)) {
       return [{ tipo: 'receitaRecebida', desc: texto.trim().replace(/^(j[aá]\s+)?(caiu|entrou|recebi|chegou|pingou)\s+(o|a|os|as|meu|minha)?\s*/i, '') }];
     }
+
+    // apagar / zerar: "zera toda a receita", "apaga o ifood de ontem", "tira o freela da receita"
+    const ap = interpretarApagar(t, hoje);
+    if (ap) return [ap];
 
     // desfazer
     if (/\b(apaga|apague|desfaz|desfaca|cancela|cancele|remove|tira|exclui)\b/.test(t) && /(ultimo|ultima|isso|esse|essa|lancamento)/.test(t)) {
@@ -356,7 +397,7 @@ const Interpretador = (() => {
     return [{ tipo: 'naoEntendi' }];
   }
 
-  return { interpretar, norm, acharCategoria, interpretarDivida, acharFixo, interpretarReceita };
+  return { interpretar, norm, acharCategoria, interpretarDivida, acharFixo, interpretarReceita, interpretarApagar };
 })();
 
 if (typeof module !== 'undefined') module.exports = Interpretador;
