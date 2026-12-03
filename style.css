@@ -3,6 +3,8 @@
   --verde-claro: #ccfbf1;
   --amarelo: #f59e0b;
   --vermelho: #dc2626;
+  --receita: #16a34a;
+  --receita-forte: #15803d;
   --fundo: #f4f6f5;
   --card: #ffffff;
   --texto: #1f2933;
@@ -18,6 +20,7 @@
     --suave: #9aa5a2;
     --borda: #2c3533;
     --verde-claro: #134e4a;
+    --receita: #22c55e;
   }
 }
 * { box-sizing: border-box; }
@@ -51,11 +54,24 @@ h2 { font-size: 1rem; margin: 0 0 10px; }
 .conselheiro p { margin: 0; line-height: 1.4; }
 
 .barra { height: 12px; background: var(--borda); border-radius: 99px; overflow: hidden; margin-bottom: 10px; }
-#barra-uso { height: 100%; width: 0; background: var(--verde); transition: width .4s; }
-#barra-uso.alerta { background: var(--amarelo); }
+#barra-uso { height: 100%; width: 0; background: #f97316; transition: width .4s; }
 #barra-uso.perigo { background: var(--vermelho); }
+#barra-receita { height: 100%; width: 0; background: var(--receita); transition: width .4s; }
+.comparativo { margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--borda); }
+.cmp { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 10px; margin-bottom: 6px; }
+.cmp span { color: var(--suave); font-size: .9rem; }
+.cmp .barra { margin: 0; }
+.cmp strong { min-width: 96px; text-align: right; }
+.positivo { color: var(--receita); }
+.modo { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; background: var(--fundo); padding: 4px; border-radius: 12px; }
+.modo button { border: 0; background: transparent; color: var(--suave); padding: 10px; border-radius: 9px; font: inherit; font-weight: 600; }
+.modo button[aria-selected=true] { background: var(--card); color: var(--texto); box-shadow: 0 1px 2px rgba(0,0,0,.12); }
+#form-rapido[data-modo=entrada] .so-gasto { display: none; }
+#form-rapido[data-modo=entrada] .primario { background: var(--receita-forte); }
 .linhas > div { display: flex; justify-content: space-between; padding: 3px 0; }
 .linhas span { color: var(--suave); }
+.linhas strong { text-align: right; }
+.linhas strong small { display: block; font-weight: 400; font-size: .75rem; color: var(--suave); }
 .linhas .sobra { border-top: 1px solid var(--borda); margin-top: 4px; padding-top: 6px; font-size: 1.1rem; }
 .negativo { color: var(--vermelho); }
 

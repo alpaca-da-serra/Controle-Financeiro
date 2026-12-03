@@ -116,7 +116,7 @@ const Interpretador = (() => {
     + 'de do da dos das no na nos nas em com pra pro para o a os as so agora hj hoje ontem anteontem amanha depois dia semana mes que vem proximo proxima '
     + 'cartao credito debito pix dinheiro parcelado parcelada via pelo pela mil k reais real conto contos pila pilas r$ '
     + 'vai vao vou ira iria deve devem entrar entra entrou entrando cair cai caiu receber recebi recebo recebemos receberei ganhei ganhar '
-    + 'me nos pagar pagaram pagou pagam pago previsto prevista '
+    + 'me nos pagar pagaram pagou pagam pago previsto prevista pingou depositou depositaram deram deu transferiu transferiram mandou mandaram reembolsaram estornaram entraram '
     + 'domingo segunda terca quarta quinta sexta sabado feira por').split(' '));
   function limparDescricao(original) {
     const palavras = String(original).split(/[\s,;:!?()]+/).filter((p) => {
@@ -129,7 +129,10 @@ const Interpretador = (() => {
   }
 
   /* ---------------- receitas (dinheiro entrando) ---------------- */
-  const VERBO_RECEITA = /\b(recebi|recebo|receber|recebemos|vou receber|vamos receber|ganhei|entrou|entra|entrar|entrando|caiu|cair|cai|me pagou|me pagaram|me pagar|vao me pagar|vai me pagar|me pagam|me deve|me devem|me transferiu|me mandou|vendi|vender|reembolso|estorno|cashback|rendimento|rendeu|dividendos|renda extra|freela|bonus|bonificacao|decimo terceiro|13o|13 salario|ferias|plr|restituicao|pensao)\b/;
+  const VERBO_RECEITA = /\b(recebi|recebo|receber|recebemos|vou receber|vamos receber|ganhei|entrou|entraram|entra|entrar|entrando|caiu|cair|cai|pingou|me pagou|me pagaram|me pagar|vao me pagar|vai me pagar|me pagam|me deve|me devem|me transferiu|me transferiram|transferiram|me mandou|me mandaram|me deu|me deram|depositou|depositaram|deposito|vendi|vender|reembolso|reembolsaram|estorno|estornaram|cashback|rendimento|rendeu|dividendos|renda extra|freela|bonus|bonificacao|adiantamento|decimo terceiro|13o|13 salario|ferias|plr|restituicao|pensao)\b/;
+  // fala de dinheiro que JÁ entrou ou vai entrar (diferente de "meu salário é 5000")
+  const RECEBIMENTO = /\b(entrou|entraram|entrando|caiu|cai hoje|recebi|recebemos|pingou|depositou|depositaram|me pagou|me pagaram|chegou|veio|vai entrar|vai cair|vou receber|vamos receber|adiantamento)\b/;
+  const SALARIO = /\b(salario|adiantamento|holerite|contracheque)\b/;
   const FUTURO = /\b(vai|vao|vou|vamos|ira|irao|deve|devem|previsto|prevista|amanha|semana que vem|proxima semana|mes que vem|proximo mes|receber|cair|entrar|me pagar)\b/;
 
   function interpretarReceita(t, original, hoje) {
@@ -142,9 +145,14 @@ const Interpretador = (() => {
     const data = acharData(t, hoje, futuro);
     const hojeIso = acharData('', hoje);
     // "de onde": o que vem depois de do/da/de/com (ou a frase limpa)
-    let desc = /\b(13o|13|decimo terceiro)\b/.test(t) ? '13º salário' : limparDescricao(original);
+    const decimo = /\b(13o|13|decimo terceiro)\b/.test(t);
+    let desc = decimo ? '13º salário' : limparDescricao(original);
     if (/\bvendi\b/.test(t) && desc && !/^venda/i.test(desc)) desc = 'Venda: ' + desc.replace(/^vendi\s*/i, '');
-    return { tipo: 'receita', valor: lerNumero(m), desc: desc || 'Entrada', data, prevista: futuro || data > hojeIso };
+    const salario = !decimo && SALARIO.test(t);
+    if (salario && !/salario|adiantamento/i.test(norm(desc))) desc = 'Salário' + (desc ? ` (${desc})` : '');
+    const r = { tipo: 'receita', valor: lerNumero(m), desc: desc || 'Entrada', data, prevista: futuro || data > hojeIso };
+    if (salario) r.salario = true;
+    return r;
   }
 
   // separa "mercado 200 e gasolina 100" em dois pedaços
@@ -250,7 +258,8 @@ const Interpretador = (() => {
     if (!t) return [];
 
     // salário
-    if (/(salario|ganho|recebo|caiu|cai na conta)/.test(t) && !/\?/.test(t) && !/quanto/.test(t)) {
+    // ("meu salário é 6500", "ganho 5000 por mês"; já "caiu 450 do salário" é receita do mês)
+    if (/(salario|ganho|recebo)/.test(t) && !/\?/.test(t) && !/quanto/.test(t) && !RECEBIMENTO.test(t)) {
       const m = t.match(NUM);
       if (m && (/salario/.test(t) || /\b(ganho|recebo)\b.*\b(por mes|mensal|todo mes)\b/.test(t)) && !/\b(extra|freela|bonus|decimo|13)\b/.test(t)) {
         return [{ tipo: 'salario', valor: lerNumero(m) }];
@@ -267,8 +276,8 @@ const Interpretador = (() => {
       if (rec) return [rec];
     }
     // "caiu o freela" / "recebi o freela" (sem valor): confirma uma entrada prevista
-    if (/^(ja )?(caiu|entrou|recebi|chegou)\b/.test(t) && !/\d/.test(t)) {
-      return [{ tipo: 'receitaRecebida', desc: texto.trim().replace(/^(j[aá]\s+)?(caiu|entrou|recebi|chegou)\s+(o|a|os|as)?\s*/i, '') }];
+    if (/^(ja )?(caiu|entrou|recebi|chegou|pingou)\b/.test(t) && !/\d/.test(t)) {
+      return [{ tipo: 'receitaRecebida', desc: texto.trim().replace(/^(j[aá]\s+)?(caiu|entrou|recebi|chegou|pingou)\s+(o|a|os|as|meu|minha)?\s*/i, '') }];
     }
 
     // desfazer
