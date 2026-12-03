@@ -150,3 +150,19 @@ h2.sub { margin-top: 16px; }
 .nota a { color: var(--verde); font-weight: 600; }
 .botao-simples { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--texto); padding: 10px 0; border-bottom: 1px solid var(--borda); }
 .botao-simples:last-child { border-bottom: 0; }
+
+/* ---------- login ---------- */
+#login {
+  position: fixed; inset: 0; z-index: 50; background: var(--fundo);
+  display: flex; align-items: center; justify-content: center; padding: 24px;
+}
+#login[hidden] { display: none; }
+.login-caixa { text-align: center; max-width: 340px; width: 100%; }
+.login-logo { font-size: 4rem; }
+.login-caixa h1 { margin: 8px 0 4px; color: var(--verde); }
+#login-msg { color: var(--suave); min-height: 1.4em; }
+#login .so-fora, #login .so-negado { display: none; }
+#login[data-estado="fora"] .so-fora { display: block; }
+#login[data-estado="negado"] .so-negado { display: block; text-align: center; }
+.msg.outro { align-self: flex-end; background: #0e7490; color: #fff; border-bottom-right-radius: 4px; }
+.msg .autor { display: block; font-size: .72rem; opacity: .85; font-weight: 600; margin-bottom: 2px; }

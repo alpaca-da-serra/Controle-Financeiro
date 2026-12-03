@@ -82,7 +82,11 @@ function migrar() {
   }
 }
 migrar();
-const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(E));
+const salvar = () => {
+  localStorage.setItem(CHAVE, JSON.stringify(E));
+  if (window.aoSalvar) window.aoSalvar(); // envia para a nuvem quando o login estiver ativo
+};
+const quemSou = () => (window.usuario && window.usuario.nome) || '';
 
 let mesAtual = new Date();
 mesAtual.setDate(1);
@@ -271,7 +275,7 @@ function itemLanc(l) {
   const c = CATEGORIAS.find((x) => x.id === l.cat) || CATEGORIAS.at(-1);
   const data = l.data.split('-').reverse().slice(0, 2).join('/');
   return `<li><span>${c.emoji}</span>
-    <div class="info"><b>${esc(l.desc || c.nome)}</b><small>${data}${l.cartao ? ' · cartão' : ''}</small></div>
+    <div class="info"><b>${esc(l.desc || c.nome)}</b><small>${data}${l.cartao ? ' · cartão' : ''}${l.autor ? ' · ' + esc(l.autor) : ''}</small></div>
     <span class="valor">${brl(l.valor)}</span>
     <button class="x" data-remover="${l.id}" aria-label="Apagar">×</button></li>`;
 }
@@ -320,6 +324,8 @@ $('#form-rapido').onsubmit = (ev) => {
     cat: catSelecionada,
     desc: $('#q-desc').value.trim(),
     cartao: $('#q-cartao').checked,
+    criado: Date.now(),
+    autor: quemSou(),
   };
   E.lancamentos.push(l);
   salvar();
@@ -447,7 +453,7 @@ $('#b-import').onchange = async (ev) => {
   }
 };
 $('#b-zerar').onclick = () => {
-  if (!confirm('Apagar TODOS os dados deste aparelho? Não tem volta (a não ser que você tenha backup).')) return;
+  if (!confirm('Apagar TODOS os dados? Com login, isso apaga para todo mundo da casa. Não tem volta (a não ser que você tenha backup).')) return;
   E = estadoInicial();
   salvar(); preencherAjustes(); render();
   toast('Tudo zerado. Vida nova, finanças novas.');

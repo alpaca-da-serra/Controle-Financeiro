@@ -14,6 +14,15 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div id="login" hidden data-estado="carregando">
+    <div class="login-caixa">
+      <div class="login-logo">🦙</div>
+      <h1>Grana da Casa</h1>
+      <p id="login-msg"></p>
+      <button id="b-google" class="primario so-fora">Entrar com Google</button>
+      <button id="b-trocar" class="botao-simples so-negado">Entrar com outro e-mail</button>
+    </div>
+  </div>
   <header class="topo">
     <div class="mes-nav">
       <button id="mes-ant" class="icone" aria-label="Mês anterior">‹</button>
@@ -137,6 +146,11 @@
         </label>
         <button class="primario" type="submit">Salvar</button>
       </form>
+      <div id="card-conta" class="card" hidden>
+        <h2>Conta</h2>
+        <p class="nota">Conectado como <b id="conta">—</b>. Os gastos são compartilhados com quem tem acesso à casa.</p>
+        <button id="b-sair" class="botao-simples">Sair</button>
+      </div>
       <div class="card">
         <h2>Conversa</h2>
         <button id="b-limpar-chat" class="botao-simples">Limpar histórico da conversa</button>
@@ -168,8 +182,10 @@
 
   <div id="toast" role="status" aria-live="polite"></div>
 
+  <script src="firebase-config.js"></script>
   <script src="interpretador.js"></script>
   <script src="app.js"></script>
   <script src="chat.js"></script>
+  <script type="module" src="nuvem.js"></script>
 </body>
 </html>
