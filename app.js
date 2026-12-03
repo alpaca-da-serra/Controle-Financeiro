@@ -1,0 +1,431 @@
+'use strict';
+
+/* ============================================================
+   Grana da Casa: controle de gastos com conselheiro sincerão.
+   Tudo fica salvo no próprio aparelho (localStorage).
+   ============================================================ */
+
+const CHAVE = 'grana-da-casa-v1';
+
+const CATEGORIAS = [
+  { id: 'mercado', nome: 'Mercado', emoji: '🛒' },
+  { id: 'comida', nome: 'Comer fora', emoji: '🍔' },
+  { id: 'transporte', nome: 'Transporte', emoji: '🚗' },
+  { id: 'casa', nome: 'Casa', emoji: '🏠' },
+  { id: 'saude', nome: 'Saúde', emoji: '💊' },
+  { id: 'lazer', nome: 'Lazer', emoji: '🎉' },
+  { id: 'compras', nome: 'Compras', emoji: '🛍️' },
+  { id: 'outros', nome: 'Outros', emoji: '📦' },
+];
+
+// Gastos fixos iniciais (null = ainda não informado)
+const FIXOS_INICIAIS = [
+  { nome: 'Condomínio', valor: null },
+  { nome: 'Mercado (orçamento)', valor: null },
+  { nome: 'Internet', valor: null },
+  { nome: 'Energia', valor: null },
+  { nome: 'IA', valor: null },
+  { nome: 'Netflix + YouTube Premium', valor: null },
+  { nome: 'Gasolina (média)', valor: 850 },
+  { nome: 'Cartão de crédito (fatura média)', valor: 2500, cartao: true },
+  { nome: 'Internet do celular', valor: 150 },
+];
+
+/* ---------------- utilidades ---------------- */
+const $ = (s) => document.querySelector(s);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const brl = (n) => (n ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const hojeISO = () => {
+  const d = new Date();
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+};
+const chaveMes = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+function lerValor(txt) {
+  if (txt == null) return null;
+  let s = String(txt).trim().replace(/[R$\s]/g, '');
+  if (!s) return null;
+  // aceita "1.234,56", "1234,56" e "1234.56"
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  const n = Number(s);
+  return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------------- estado ---------------- */
+function estadoInicial() {
+  return {
+    versao: 1,
+    salario: null,
+    meta: null,
+    tom: 'sincero',
+    fixos: FIXOS_INICIAIS.map((f) => ({ id: uid(), ...f })),
+    meses: {},        // { 'AAAA-MM': { valores: {idFixo: n}, pagos: {idFixo: true} } }
+    lancamentos: [],  // { id, data:'AAAA-MM-DD', valor, cat, desc, cartao }
+  };
+}
+let E;
+try { E = JSON.parse(localStorage.getItem(CHAVE)) || estadoInicial(); }
+catch { E = estadoInicial(); }
+const salvar = () => localStorage.setItem(CHAVE, JSON.stringify(E));
+
+let mesAtual = new Date();
+mesAtual.setDate(1);
+let catSelecionada = 'mercado';
+
+/* ---------------- cálculos ---------------- */
+function dadosMes(chave) {
+  const m = E.meses[chave] || { valores: {}, pagos: {} };
+  const lanc = E.lancamentos.filter((l) => l.data.startsWith(chave));
+  const fixos = E.fixos.map((f) => {
+    const v = chave in E.meses && f.id in m.valores ? m.valores[f.id] : f.valor;
+    return { ...f, valorMes: v, pago: !!m.pagos[f.id] };
+  });
+  const noCartao = lanc.filter((l) => l.cartao).reduce((s, l) => s + l.valor, 0);
+  const foraCartao = lanc.filter((l) => !l.cartao).reduce((s, l) => s + l.valor, 0);
+  let totalFixos = 0;
+  let pendentes = 0;
+  for (const f of fixos) {
+    if (f.valorMes == null) { pendentes++; continue; }
+    // A fatura do cartão é o maior entre a média e o que já foi lançado no cartão
+    totalFixos += f.cartao ? Math.max(f.valorMes, noCartao) : f.valorMes;
+  }
+  const temFixoCartao = fixos.some((f) => f.cartao && f.valorMes != null);
+  // Compras no cartão já estão “dentro” da fatura; só contam à parte se não houver fixo de cartão
+  const variaveis = foraCartao + (temFixoCartao ? 0 : noCartao);
+  const total = totalFixos + variaveis;
+  const porCat = {};
+  for (const l of lanc) porCat[l.cat] = (porCat[l.cat] || 0) + l.valor;
+  return { fixos, lanc, noCartao, foraCartao, totalFixos, variaveis, total, pendentes, porCat };
+}
+
+/* ---------------- o conselheiro ---------------- */
+const FALAS = {
+  semSalario: {
+    carinho: ['Oi! Antes de tudo: quanto cai na sua conta por mês? Vai em Ajustes e me conta, prometo não julgar (muito).'],
+    sincero: ['Eu sou bom, mas não sou vidente. Coloca seu salário em Ajustes para eu saber o tamanho do estrago.'],
+    'sem-filtro': ['Sem salário cadastrado eu tô dirigindo de olho fechado. Ajustes, agora. Eu espero.'],
+  },
+  tranquilo: {
+    carinho: ['Tá tudo sob controle. Orgulho! Continua assim que o você do futuro agradece.', 'Mês tranquilo até agora. Respira, mas não relaxa demais, viu?'],
+    sincero: ['Até aqui, tudo nos conformes. Não é hora de comemorar comprando coisa, hein.', 'Mês saudável. Se sobrar, guarda antes de “aparecer uma oportunidade”.'],
+    'sem-filtro': ['Tá indo bem. Estranho. Vou ficar de olho mesmo assim.', 'Números bonitos. Não estraga tudo no fim de semana.'],
+  },
+  atencao: {
+    carinho: ['Já foi mais da metade do salário. Nada de pânico, mas bora segurar o ritmo, combinado?'],
+    sincero: ['Passou da metade do salário. A partir daqui cada “só um lanchinho” conta.', 'Metade do dinheiro já tem dono. A outra metade quer muito ter também.'],
+    'sem-filtro': ['Metade do salário evaporou. Pergunta sincera: precisava mesmo?'],
+  },
+  alerta: {
+    carinho: ['Ei, já tá em {pct} do salário. Vamos dar uma pausa nos gastos extras? Eu sei que você consegue.'],
+    sincero: ['{pct} do salário comprometido. Sinal amarelo piscando. Corta delivery e compra por impulso até o mês virar.', 'Faltam {sobra} até o fundo do poço. Hora de modo econômico.'],
+    'sem-filtro': ['{pct} do salário. Seu cartão tá pedindo arrego. Fecha o app de compras. Agora.'],
+  },
+  limite: {
+    carinho: ['Chegamos bem pertinho do limite ({pct}). Daqui até o fim do mês, só o essencial, tá? Tô contigo.'],
+    sincero: ['{pct} do salário. Isso aqui não é mais alerta, é sirene. Só o essencial até o próximo pagamento.'],
+    'sem-filtro': ['{pct}. Eu não vou nem fazer piada. Para tudo que não for comida, remédio e conta.'],
+  },
+  estourou: {
+    carinho: ['O mês fechou no vermelho em {falta}. Respira. Vamos olhar juntos onde dá para cortar no próximo?'],
+    sincero: ['Estourou em {falta}. Isso vira juros, e juros não têm coração. Olha a aba Mês e escolhe o que cortar.', 'Você está gastando {falta} a mais do que ganha. Ou aumenta a renda, ou diminui a festa.'],
+    'sem-filtro': ['Gastou {falta} a mais do que ganha. Não é falta de dinheiro, é excesso de “mereço”. Bora resolver.'],
+  },
+};
+
+const REACOES = {
+  mercado: ['Mercado é necessário. Só confere se não entrou chocolate “de brinde”.', 'Comida em casa: a decisão mais rica que existe.'],
+  comida: ['Delivery de novo? O fogão tá se sentindo abandonado.', 'Comer fora é bom. Comer fora toda hora é um financiamento.'],
+  transporte: ['Anotado. Gasolina não está barata para ninguém.', 'Rodar custa. Dá para juntar trajetos?'],
+  casa: ['Casa bem cuidada, bolso nem tanto. Anotado.'],
+  saude: ['Saúde é prioridade. Esse eu nem comento.'],
+  lazer: ['Lazer também é necessário. Com moderação, igual a tudo que é bom.', 'Se divertiu? Ótimo. Agora o resto do mês é na base do “programa grátis”.'],
+  compras: ['Precisava ou “só tava barato”? Eu sei a resposta, mas quero ouvir de você.', 'Comprinha anotada. Ela vai aparecer na fatura, igual fantasma.'],
+  outros: ['Anotado. “Outros” é onde o dinheiro vai se esconder, fica de olho.'],
+};
+
+function conselho(d) {
+  const tom = E.tom || 'sincero';
+  if (!E.salario) return { txt: pick(FALAS.semSalario[tom]), nivel: '' };
+  const pct = d.total / E.salario;
+  const vars = {
+    pct: Math.round(pct * 100) + '%',
+    sobra: brl(E.salario - d.total),
+    falta: brl(d.total - E.salario),
+  };
+  let faixa, nivel = '';
+  if (pct > 1) { faixa = 'estourou'; nivel = 'perigo'; }
+  else if (pct >= 0.9) { faixa = 'limite'; nivel = 'perigo'; }
+  else if (pct >= 0.75) { faixa = 'alerta'; nivel = 'alerta'; }
+  else if (pct >= 0.5) { faixa = 'atencao'; }
+  else faixa = 'tranquilo';
+  let txt = pick(FALAS[faixa][tom]).replace(/\{(\w+)\}/g, (_, k) => vars[k]);
+  if (E.meta && faixa !== 'estourou') {
+    const sobra = E.salario - d.total;
+    txt += sobra >= E.meta
+      ? ` E a meta de guardar ${brl(E.meta)} ainda cabe. Guarda logo no começo do mês que dói menos.`
+      : ` A meta de guardar ${brl(E.meta)} já não cabe, faltam ${brl(E.meta - Math.max(sobra, 0))}.`;
+  }
+  if (d.pendentes) txt += ` (Ah: ${d.pendentes} conta${d.pendentes > 1 ? 's' : ''} fixa${d.pendentes > 1 ? 's' : ''} sem valor. Preenche na aba Fixos para eu não te enganar.)`;
+  return { txt, nivel };
+}
+
+function reacaoLancamento(l, d) {
+  let txt = pick(REACOES[l.cat] || REACOES.outros);
+  if (E.salario && l.valor >= E.salario * 0.1) txt = `${brl(l.valor)} de uma vez? Isso é ${Math.round((l.valor / E.salario) * 100)}% do salário. ` + txt;
+  if (E.salario && d.total > E.salario) txt += ' E sim, o mês já passou do salário.';
+  return txt;
+}
+
+/* ---------------- renderização ---------------- */
+function render() {
+  const chave = chaveMes(mesAtual);
+  const d = dadosMes(chave);
+  const titulo = mesAtual.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  $('#mes-titulo').textContent = titulo.charAt(0).toUpperCase() + titulo.slice(1);
+
+  // conselheiro
+  const c = conselho(d);
+  $('#conselho').textContent = c.txt;
+  $('.conselheiro').className = 'card conselheiro ' + c.nivel;
+
+  // resumo
+  $('#r-salario').textContent = E.salario ? brl(E.salario) : 'definir';
+  $('#r-fixos').textContent = brl(d.totalFixos);
+  $('#r-variaveis').textContent = brl(d.variaveis) + (d.noCartao ? ` (+${brl(d.noCartao)} no cartão)` : '');
+  const sobra = (E.salario || 0) - d.total;
+  $('#r-sobra').textContent = E.salario ? brl(sobra) : '—';
+  $('#r-sobra').classList.toggle('negativo', E.salario && sobra < 0);
+  const pct = E.salario ? Math.min(d.total / E.salario, 1) : 0;
+  const barra = $('#barra-uso');
+  barra.style.width = pct * 100 + '%';
+  barra.className = c.nivel;
+
+  // ritmo (só no mês corrente)
+  const agora = new Date();
+  let ritmo = '';
+  if (chave === chaveMes(agora) && d.foraCartao + d.noCartao > 0) {
+    const dia = agora.getDate();
+    const diasNoMes = new Date(agora.getFullYear(), agora.getMonth() + 1, 0).getDate();
+    const porDia = (d.foraCartao + d.noCartao) / dia;
+    ritmo = `No ritmo atual (${brl(porDia)}/dia no dia a dia), o mês fecha com uns ${brl(porDia * diasNoMes)} de gastos variáveis.`;
+  }
+  $('#r-ritmo').textContent = ritmo;
+
+  // últimos
+  const ord = [...d.lanc].sort((a, b) => b.data.localeCompare(a.data) || b.id.localeCompare(a.id));
+  $('#ultimos').innerHTML = ord.length ? ord.slice(0, 5).map(itemLanc).join('') : '<li class="vazio">Nada lançado neste mês ainda.</li>';
+  $('#lista-lanc').innerHTML = ord.length ? ord.map(itemLanc).join('') : '<li class="vazio">Nada lançado neste mês ainda.</li>';
+
+  // fixos do mês
+  $('#lista-fixos-mes').innerHTML = d.fixos.map((f) => `
+    <li class="${f.pago ? 'pago' : ''}">
+      <input type="checkbox" data-pagar="${f.id}" ${f.pago ? 'checked' : ''} aria-label="Pago">
+      <div class="info"><b>${esc(f.nome)}</b>${f.cartao && d.noCartao ? `<small>${brl(d.noCartao)} já lançado no cartão</small>` : ''}</div>
+      <button class="valor ${f.valorMes == null ? 'definir' : ''}" data-ajustar="${f.id}">${f.valorMes == null ? 'definir' : brl(f.valorMes)}</button>
+    </li>`).join('');
+
+  // por categoria
+  const maxCat = Math.max(1, ...Object.values(d.porCat));
+  const cats = CATEGORIAS.filter((c) => d.porCat[c.id]).sort((a, b) => d.porCat[b.id] - d.porCat[a.id]);
+  $('#lista-cats').innerHTML = cats.length ? cats.map((c) => `
+    <li><span>${c.emoji}</span><div class="info"><b>${c.nome}</b>
+      <div class="mini-barra"><div style="width:${(d.porCat[c.id] / maxCat) * 100}%"></div></div></div>
+      <span class="valor">${brl(d.porCat[c.id])}</span></li>`).join('') : '<li class="vazio">Sem lançamentos do dia a dia.</li>';
+
+  // modelo de fixos
+  $('#lista-fixos').innerHTML = E.fixos.map((f) => `
+    <li><div class="info"><b>${esc(f.nome)}</b>${f.cartao ? '<small>Fatura do cartão: compras lançadas “no cartão” entram aqui</small>' : ''}</div>
+      <button class="valor ${f.valor == null ? 'definir' : ''}" data-editar="${f.id}">${f.valor == null ? 'definir' : brl(f.valor)}</button>
+      <button class="x" data-remover-fixo="${f.id}" aria-label="Remover">×</button></li>`).join('');
+}
+
+function itemLanc(l) {
+  const c = CATEGORIAS.find((x) => x.id === l.cat) || CATEGORIAS.at(-1);
+  const data = l.data.split('-').reverse().slice(0, 2).join('/');
+  return `<li><span>${c.emoji}</span>
+    <div class="info"><b>${esc(l.desc || c.nome)}</b><small>${data}${l.cartao ? ' · cartão' : ''}</small></div>
+    <span class="valor">${brl(l.valor)}</span>
+    <button class="x" data-remover="${l.id}" aria-label="Apagar">×</button></li>`;
+}
+
+function renderChips() {
+  $('#q-cats').innerHTML = CATEGORIAS.map((c) =>
+    `<button type="button" role="radio" data-cat="${c.id}" aria-checked="${c.id === catSelecionada}">${c.emoji} ${c.nome}</button>`).join('');
+}
+
+let toastTimer;
+function toast(msg) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 4500);
+}
+
+/* ---------------- eventos ---------------- */
+$('#mes-ant').onclick = () => { mesAtual.setMonth(mesAtual.getMonth() - 1); render(); };
+$('#mes-prox').onclick = () => { mesAtual.setMonth(mesAtual.getMonth() + 1); render(); };
+
+document.querySelectorAll('.abas button').forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll('.abas button').forEach((x) => x.classList.toggle('ativa', x === b));
+    document.querySelectorAll('.aba').forEach((s) => s.classList.toggle('ativa', s.id === 'aba-' + b.dataset.aba));
+    window.scrollTo(0, 0);
+  };
+});
+
+$('#q-cats').onclick = (ev) => {
+  const b = ev.target.closest('[data-cat]');
+  if (!b) return;
+  catSelecionada = b.dataset.cat;
+  renderChips();
+};
+
+$('#form-rapido').onsubmit = (ev) => {
+  ev.preventDefault();
+  const valor = lerValor($('#q-valor').value);
+  if (!valor || valor <= 0) { toast('Valor inválido. Zero reais eu também consigo gastar, mas não precisa anotar.'); return; }
+  const l = {
+    id: uid(),
+    data: $('#q-data').value || hojeISO(),
+    valor,
+    cat: catSelecionada,
+    desc: $('#q-desc').value.trim(),
+    cartao: $('#q-cartao').checked,
+  };
+  E.lancamentos.push(l);
+  salvar();
+  $('#q-valor').value = '';
+  $('#q-desc').value = '';
+  // mostra o mês do lançamento
+  const [a, m] = l.data.split('-').map(Number);
+  mesAtual = new Date(a, m - 1, 1);
+  render();
+  toast(reacaoLancamento(l, dadosMes(chaveMes(mesAtual))));
+};
+
+document.body.addEventListener('click', (ev) => {
+  const t = ev.target;
+  if (t.dataset.remover) {
+    if (!confirm('Apagar este lançamento?')) return;
+    E.lancamentos = E.lancamentos.filter((l) => l.id !== t.dataset.remover);
+    salvar(); render();
+  } else if (t.dataset.ajustar) {
+    const f = E.fixos.find((x) => x.id === t.dataset.ajustar);
+    const chave = chaveMes(mesAtual);
+    const atual = dadosMes(chave).fixos.find((x) => x.id === f.id).valorMes;
+    const r = prompt(`${f.nome}: valor só para ${$('#mes-titulo').textContent}`, atual ?? '');
+    if (r === null) return;
+    const v = lerValor(r);
+    if (Number.isNaN(v)) { toast('Não entendi esse número.'); return; }
+    E.meses[chave] ??= { valores: {}, pagos: {} };
+    E.meses[chave].valores[f.id] = v;
+    if (f.valor == null && v != null) f.valor = v; // aproveita para preencher o modelo
+    salvar(); render();
+  } else if (t.dataset.editar) {
+    const f = E.fixos.find((x) => x.id === t.dataset.editar);
+    const r = prompt(`${f.nome}: valor mensal`, f.valor ?? '');
+    if (r === null) return;
+    const v = lerValor(r);
+    if (Number.isNaN(v)) { toast('Não entendi esse número.'); return; }
+    f.valor = v;
+    salvar(); render();
+  } else if (t.dataset.removerFixo) {
+    const f = E.fixos.find((x) => x.id === t.dataset.removerFixo);
+    if (!confirm(`Remover “${f.nome}” dos gastos fixos?`)) return;
+    E.fixos = E.fixos.filter((x) => x !== f);
+    salvar(); render();
+  }
+});
+
+document.body.addEventListener('change', (ev) => {
+  const t = ev.target;
+  if (t.dataset.pagar) {
+    const chave = chaveMes(mesAtual);
+    E.meses[chave] ??= { valores: {}, pagos: {} };
+    E.meses[chave].pagos[t.dataset.pagar] = t.checked;
+    salvar(); render();
+    if (t.checked) toast(pick(['Conta paga é conta que não cobra juros. 👏', 'Uma a menos! Riscada com sucesso.', 'Pagou em dia? Isso é quase terapia.']));
+  }
+});
+
+$('#form-fixo').onsubmit = (ev) => {
+  ev.preventDefault();
+  const nome = $('#f-nome').value.trim();
+  const v = lerValor($('#f-valor').value);
+  if (!nome || Number.isNaN(v)) { toast('Confere o nome e o valor.'); return; }
+  E.fixos.push({ id: uid(), nome, valor: v });
+  salvar();
+  ev.target.reset();
+  render();
+  toast(`“${nome}” agora faz parte da família de boletos.`);
+};
+
+function preencherAjustes() {
+  $('#a-salario').value = E.salario ?? '';
+  $('#a-meta').value = E.meta ?? '';
+  $('#a-tom').value = E.tom || 'sincero';
+}
+$('#form-ajustes').onsubmit = (ev) => {
+  ev.preventDefault();
+  const s = lerValor($('#a-salario').value);
+  const m = lerValor($('#a-meta').value);
+  if (Number.isNaN(s) || Number.isNaN(m)) { toast('Algum número ficou esquisito. Confere aí.'); return; }
+  E.salario = s; E.meta = m; E.tom = $('#a-tom').value;
+  salvar(); render();
+  toast('Salvo! Agora eu sei com quanto a gente está brincando.');
+};
+
+function baixar(nome, conteudo, tipo) {
+  const url = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+  const a = Object.assign(document.createElement('a'), { href: url, download: nome });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+$('#b-export').onclick = () => baixar(`grana-backup-${hojeISO()}.json`, JSON.stringify(E, null, 2), 'application/json');
+$('#b-csv').onclick = () => {
+  const chave = chaveMes(mesAtual);
+  const d = dadosMes(chave);
+  const q = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+  const num = (n) => (n == null ? '' : String(n).replace('.', ','));
+  const linhas = [['tipo', 'data', 'descricao', 'categoria', 'valor', 'cartao/pago'].join(';')];
+  for (const f of d.fixos) linhas.push(['fixo', chave, q(f.nome), 'fixo', num(f.valorMes), f.pago ? 'pago' : ''].join(';'));
+  for (const l of d.lanc) {
+    const c = CATEGORIAS.find((x) => x.id === l.cat);
+    linhas.push(['variavel', l.data, q(l.desc), q(c ? c.nome : l.cat), num(l.valor), l.cartao ? 'cartao' : ''].join(';'));
+  }
+  baixar(`grana-${chave}.csv`, '﻿' + linhas.join('\n'), 'text/csv');
+};
+$('#b-import').onchange = async (ev) => {
+  const arq = ev.target.files[0];
+  if (!arq) return;
+  try {
+    const novo = JSON.parse(await arq.text());
+    if (!Array.isArray(novo.fixos) || !Array.isArray(novo.lancamentos)) throw new Error('formato');
+    if (!confirm('Substituir os dados deste aparelho pelo backup?')) return;
+    E = { ...estadoInicial(), ...novo };
+    salvar(); preencherAjustes(); render();
+    toast('Backup restaurado. Tudo de volta, inclusive as culpas.');
+  } catch {
+    toast('Esse arquivo não parece um backup do Grana da Casa.');
+  } finally {
+    ev.target.value = '';
+  }
+};
+$('#b-zerar').onclick = () => {
+  if (!confirm('Apagar TODOS os dados deste aparelho? Não tem volta (a não ser que você tenha backup).')) return;
+  E = estadoInicial();
+  salvar(); preencherAjustes(); render();
+  toast('Tudo zerado. Vida nova, finanças novas.');
+};
+
+/* ---------------- início ---------------- */
+$('#q-data').value = hojeISO();
+renderChips();
+preencherAjustes();
+render();
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
