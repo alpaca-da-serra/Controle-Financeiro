@@ -1,0 +1,119 @@
+:root {
+  --verde: #0f766e;
+  --verde-claro: #ccfbf1;
+  --amarelo: #f59e0b;
+  --vermelho: #dc2626;
+  --fundo: #f4f6f5;
+  --card: #ffffff;
+  --texto: #1f2933;
+  --suave: #6b7280;
+  --borda: #e5e7eb;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --fundo: #0f1413;
+    --card: #1a2120;
+    --texto: #e5ecea;
+    --suave: #9aa5a2;
+    --borda: #2c3533;
+    --verde-claro: #134e4a;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--fundo);
+  color: var(--texto);
+  font-size: 16px;
+  padding-bottom: calc(72px + env(safe-area-inset-bottom));
+}
+.topo {
+  position: sticky; top: 0; z-index: 5;
+  background: var(--verde); color: #fff;
+  padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+}
+.mes-nav { display: flex; align-items: center; justify-content: space-between; max-width: 560px; margin: 0 auto; }
+.mes-nav h1 { font-size: 1.1rem; margin: 0; }
+button.icone { background: transparent; color: inherit; border: 0; font-size: 1.8rem; width: 44px; height: 44px; cursor: pointer; }
+main { max-width: 560px; margin: 0 auto; padding: 12px; }
+.aba { display: none; }
+.aba.ativa { display: block; }
+.card { background: var(--card); border-radius: 14px; padding: 14px; margin-bottom: 12px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+h2 { font-size: 1rem; margin: 0 0 10px; }
+.nota { color: var(--suave); font-size: .85rem; margin: 6px 0; }
+
+.conselheiro { display: flex; gap: 12px; align-items: flex-start; border-left: 4px solid var(--verde); }
+.conselheiro.alerta { border-left-color: var(--amarelo); }
+.conselheiro.perigo { border-left-color: var(--vermelho); }
+.avatar { font-size: 2rem; line-height: 1; }
+.conselheiro p { margin: 0; line-height: 1.4; }
+
+.barra { height: 12px; background: var(--borda); border-radius: 99px; overflow: hidden; margin-bottom: 10px; }
+#barra-uso { height: 100%; width: 0; background: var(--verde); transition: width .4s; }
+#barra-uso.alerta { background: var(--amarelo); }
+#barra-uso.perigo { background: var(--vermelho); }
+.linhas > div { display: flex; justify-content: space-between; padding: 3px 0; }
+.linhas span { color: var(--suave); }
+.linhas .sobra { border-top: 1px solid var(--borda); margin-top: 4px; padding-top: 6px; font-size: 1.1rem; }
+.negativo { color: var(--vermelho); }
+
+input, select {
+  width: 100%; font: inherit; color: inherit; background: var(--fundo);
+  border: 1px solid var(--borda); border-radius: 10px; padding: 12px; margin: 4px 0 8px;
+}
+label { display: block; font-size: .9rem; color: var(--suave); }
+.valor-grande { display: flex; align-items: center; gap: 8px; }
+.valor-grande span { font-size: 1.4rem; color: var(--suave); }
+.valor-grande input { font-size: 2rem; font-weight: 600; padding: 8px 12px; }
+.linha-form { display: flex; gap: 8px; align-items: center; }
+.linha-form input[type=date] { flex: 1; }
+.toggle { display: flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--texto); }
+.toggle input { width: 22px; height: 22px; margin: 0; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.chips button {
+  border: 1px solid var(--borda); background: var(--fundo); color: inherit;
+  border-radius: 99px; padding: 8px 12px; font: inherit; font-size: .9rem; cursor: pointer;
+}
+.chips button[aria-checked=true] { background: var(--verde); border-color: var(--verde); color: #fff; }
+
+button { font: inherit; cursor: pointer; }
+.primario { width: 100%; background: var(--verde); color: #fff; border: 0; border-radius: 12px; padding: 14px; font-size: 1.05rem; font-weight: 600; margin-top: 4px; }
+.botoes { display: grid; gap: 8px; }
+.botoes button, .botao { display: block; text-align: center; background: var(--fundo); border: 1px solid var(--borda); color: var(--texto); border-radius: 10px; padding: 12px; font-size: 1rem; }
+.perigo { width: 100%; background: transparent; color: var(--vermelho); border: 1px solid var(--vermelho); border-radius: 10px; padding: 12px; }
+
+.lista { list-style: none; margin: 0; padding: 0; }
+.lista li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--borda); }
+.lista li:last-child { border-bottom: 0; }
+.lista .info { flex: 1; min-width: 0; }
+.lista .info small { display: block; color: var(--suave); font-size: .8rem; }
+.lista .info b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.lista .valor { font-weight: 600; white-space: nowrap; background: none; border: 0; color: inherit; padding: 4px; }
+.lista .valor.definir { color: var(--amarelo); text-decoration: underline dotted; }
+.lista .x { background: none; border: 0; color: var(--suave); font-size: 1.2rem; width: 32px; height: 32px; }
+.lista input[type=checkbox] { width: 22px; height: 22px; margin: 0; flex: none; }
+.lista .pago b { text-decoration: line-through; color: var(--suave); }
+.lista .vazio { color: var(--suave); justify-content: center; }
+.mini-barra { height: 6px; background: var(--borda); border-radius: 99px; margin-top: 4px; overflow: hidden; }
+.mini-barra div { height: 100%; background: var(--verde); }
+
+.abas {
+  position: fixed; bottom: 0; left: 0; right: 0; z-index: 5;
+  display: flex; background: var(--card); border-top: 1px solid var(--borda);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.abas button { flex: 1; background: none; border: 0; color: var(--suave); padding: 8px 0 10px; font-size: 1.3rem; display: flex; flex-direction: column; align-items: center; }
+.abas button span { font-size: .75rem; margin-top: 2px; }
+.abas button.ativa { color: var(--verde); }
+.abas button.ativa span { font-weight: 700; }
+
+#toast {
+  position: fixed; left: 12px; right: 12px; bottom: calc(84px + env(safe-area-inset-bottom));
+  max-width: 536px; margin: 0 auto; background: #111827; color: #fff;
+  padding: 12px 14px; border-radius: 12px; font-size: .95rem; line-height: 1.35;
+  opacity: 0; transform: translateY(10px); transition: all .25s; pointer-events: none; z-index: 10;
+}
+#toast.show { opacity: 1; transform: none; }
