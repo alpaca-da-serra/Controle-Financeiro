@@ -2,5 +2,12 @@
 // Estes valores NÃO são senha: o Firebase foi feito para eles ficarem no site.
 // Quem protege os dados são as regras do banco (firestore.rules), que só
 // deixam entrar os e-mails autorizados.
-// Enquanto estiver null, o app funciona sozinho no aparelho, sem login.
-window.FIREBASE_CONFIG = null;
+// Para voltar a funcionar sozinho no aparelho, sem login, troque por null.
+window.FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyCaaSe3XsDp2nldstIPgPKf6mhWw5mMYwo',
+  authDomain: 'grana-da-casa.firebaseapp.com',
+  projectId: 'grana-da-casa',
+  storageBucket: 'grana-da-casa.firebasestorage.app',
+  messagingSenderId: '36500506238',
+  appId: '1:36500506238:web:950937e45e468ea358ba2f',
+};
