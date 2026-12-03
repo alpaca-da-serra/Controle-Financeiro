@@ -1,9 +1,9 @@
 // Service worker: deixa o app abrir mesmo sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo.
-const CACHE = 'financas-v4';
+const CACHE = 'financas-v5';
 const ARQUIVOS = ['./', 'index.html', 'style.css', 'app.js', 'interpretador.js', 'dividas.js', 'chat.js', 'nuvem.js', 'firebase-config.js', 'manifest.webmanifest',
   'vendor/firebase/firebase-app.js', 'vendor/firebase/firebase-auth.js', 'vendor/firebase/firebase-firestore.js',
-  'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
+  'icons/icon-64.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
