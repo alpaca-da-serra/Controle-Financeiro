@@ -103,7 +103,7 @@ Antes de trocar, faça **Ajustes → Baixar backup** no celular. O navegador gua
 2. Em **Build and deployment → Source**, escolha **Deploy from a branch**.
 3. Em **Branch**, escolha `main` e a pasta `/ (root)`, depois **Save**.
 4. Espere 1 ou 2 minutos. O endereço aparece no topo da página, algo como
-   `https://alpaca-da-serra.github.io/Controle-Financeiro/`.
+   `https://controle-financeiro-casa.github.io/`.
 
 > O GitHub Pages grátis funciona em repositório **público**. Os seus gastos não ficam no repositório (ficam só no celular), então o código ser público não expõe seus dados.
 
