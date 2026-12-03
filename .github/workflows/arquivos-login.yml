@@ -33,14 +33,27 @@ jobs:
           PROJETO=$(grep -oP "projectId:\s*'\K[^']+" firebase-config.js)
           ORIGEM="https://${PROJETO}.firebaseapp.com"
           mkdir -p __/auth __/firebase
+          baixar() { # baixar <caminho no firebase> <arquivo local> <obrigatorio|opcional>
+            if curl -fsSL "$ORIGEM/$1" -o "$2"; then echo "ok  $1"
+            elif [ "$3" = obrigatorio ]; then echo "::error::Não consegui baixar $1"; exit 1
+            else echo "--  $1 não existe (opcional)"; rm -f "$2"; fi
+          }
           # O GitHub Pages serve "handler.html" no endereço "/__/auth/handler"
-          for f in handler iframe links; do
-            curl -fsSL "$ORIGEM/__/auth/$f" -o "__/auth/$f.html"
-          done
-          for f in handler.js experiments.js iframe.js links.js; do
-            curl -fsSL "$ORIGEM/__/auth/$f" -o "__/auth/$f"
-          done
-          curl -fsSL "$ORIGEM/__/firebase/init.json" -o __/firebase/init.json
+          baixar __/auth/handler        __/auth/handler.html     obrigatorio
+          baixar __/auth/handler.js     __/auth/handler.js       obrigatorio
+          baixar __/auth/iframe         __/auth/iframe.html      obrigatorio
+          baixar __/auth/iframe.js      __/auth/iframe.js        obrigatorio
+          baixar __/auth/experiments.js __/auth/experiments.js   opcional
+          baixar __/auth/links          __/auth/links.html       opcional
+          baixar __/auth/links.js       __/auth/links.js         opcional
+          baixar __/firebase/init.json  __/firebase/init.json    opcional
+          # Sem Firebase Hosting o init.json não existe lá: gera com os dados de firebase-config.js
+          if [ ! -f __/firebase/init.json ]; then
+            campo() { grep -oP "$1:\s*'\K[^']+" firebase-config.js | head -1; }
+            printf '{\n  "apiKey": "%s",\n  "authDomain": "%s",\n  "projectId": "%s",\n  "storageBucket": "%s",\n  "messagingSenderId": "%s",\n  "appId": "%s"\n}\n' \
+              "$(campo apiKey)" "${PROJETO}.firebaseapp.com" "$PROJETO" "$(campo storageBucket)" "$(campo messagingSenderId)" "$(campo appId)" > __/firebase/init.json
+            echo "init.json gerado:"; cat __/firebase/init.json
+          fi
           ls -la __/auth __/firebase
 
       - name: Salvar se mudou
