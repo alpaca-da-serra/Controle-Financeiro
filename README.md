@@ -79,6 +79,18 @@ Tudo no plano gratuito do Firebase (Spark), sem cartão de crédito.
    ```
    Esses valores não são senha: o Firebase foi feito para eles ficarem públicos no site. Quem protege os dados são as regras do passo 5.
 
+### Login no iPhone (Safari)
+O Safari bloqueia login feito em outro domínio. Por isso a página de login do Firebase fica copiada no próprio site, em `/__/auth/`, e o `authDomain` aponta para o site. Quem copia é a automação [`arquivos-login.yml`](.github/workflows/arquivos-login.yml): ela roda quando a configuração muda e toda semana, e também dá para rodar à mão em **Actions**.
+
+No Google Cloud, o endereço de retorno do login precisa estar autorizado (uma vez só):
+1. https://console.cloud.google.com/apis/credentials (projeto do Firebase).
+2. Em **IDs do cliente OAuth 2.0**, abra **Web client (auto created by Google Service)**.
+3. Em **Origens JavaScript autorizadas**, adicione `https://controle-financeiro-casa.github.io`.
+4. Em **URIs de redirecionamento autorizados**, adicione `https://controle-financeiro-casa.github.io/__/auth/handler`.
+5. **Salvar**.
+
+No celular, o login usa redirecionamento (abre o Google na mesma tela e volta). No computador, abre uma janelinha.
+
 Na primeira vez que cada pessoa entra, o que já estava salvo só naquele aparelho é juntado aos dados da casa.
 
 Para liberar mais alguém, adicione o e-mail na lista das regras e publique de novo.

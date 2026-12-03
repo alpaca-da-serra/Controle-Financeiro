@@ -174,6 +174,11 @@ function iniciar() {
     const provedor = new GoogleAuthProvider();
     provedor.setCustomParameters({ prompt: 'select_account' });
     tela('carregando', 'Abrindo o Google…');
+    // No celular (e no app instalado na tela inicial) o redirecionamento é o mais confiável;
+    // no computador, a janelinha (popup) é mais cômoda.
+    const celular = /iphone|ipad|ipod|android/i.test(navigator.userAgent) || navigator.standalone
+      || matchMedia('(display-mode: standalone)').matches;
+    if (celular) return signInWithRedirect(auth, provedor);
     try {
       await signInWithPopup(auth, provedor);
     } catch (e) {
