@@ -117,3 +117,36 @@ button { font: inherit; cursor: pointer; }
   opacity: 0; transform: translateY(10px); transition: all .25s; pointer-events: none; z-index: 10;
 }
 #toast.show { opacity: 1; transform: none; }
+
+/* ---------- conversa ---------- */
+#aba-conversa { padding-bottom: 150px; }
+.chat { display: flex; flex-direction: column; gap: 8px; }
+.msg { max-width: 85%; padding: 10px 13px; border-radius: 16px; line-height: 1.4; word-wrap: break-word; }
+.msg.ia { align-self: flex-start; background: var(--card); border-bottom-left-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+.msg.eu { align-self: flex-end; background: var(--verde); color: #fff; border-bottom-right-radius: 4px; }
+.digitando { display: flex; gap: 4px; }
+.digitando span { width: 8px; height: 8px; border-radius: 50%; background: var(--suave); animation: pulo 1s infinite; }
+.digitando span:nth-child(2) { animation-delay: .15s; }
+.digitando span:nth-child(3) { animation-delay: .3s; }
+@keyframes pulo { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
+.sugestoes {
+  position: fixed; left: 0; right: 0; bottom: calc(126px + env(safe-area-inset-bottom)); z-index: 4;
+  flex-wrap: nowrap; overflow-x: auto; padding: 0 12px; margin: 0; max-width: 560px; margin: 0 auto;
+  scrollbar-width: none;
+}
+.sugestoes::-webkit-scrollbar { display: none; }
+.sugestoes button { white-space: nowrap; background: var(--card); }
+.barra-chat {
+  position: fixed; left: 0; right: 0; bottom: calc(62px + env(safe-area-inset-bottom)); z-index: 4;
+  display: flex; gap: 8px; align-items: flex-end; padding: 8px 12px; background: var(--fundo);
+  max-width: 560px; margin: 0 auto;
+}
+.barra-chat textarea {
+  flex: 1; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--borda);
+  border-radius: 22px; padding: 11px 16px; resize: none; max-height: 120px; line-height: 1.3;
+}
+.enviar { width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--verde); color: #fff; font-size: 1.2rem; flex: none; }
+h2.sub { margin-top: 16px; }
+.nota a { color: var(--verde); font-weight: 600; }
+.botao-simples { display: block; width: 100%; text-align: left; background: none; border: 0; color: var(--texto); padding: 10px 0; border-bottom: 1px solid var(--borda); }
+.botao-simples:last-child { border-bottom: 0; }
