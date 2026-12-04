@@ -108,6 +108,8 @@ const Dividas = (() => {
     }
     if (dados.cartao != null) dv.cartao = !!dados.cartao;
     if (dados.dia >= 1 && dados.dia <= 31) dv.dia = Math.round(dados.dia);
+    // forma de pagamento em texto livre ("cartão de painho", "boleto", "Nubank")
+    if (dados.pagamento != null) { const p = String(dados.pagamento).trim().slice(0, 40); if (p) dv.pagamento = p; else delete dv.pagamento; }
     dv.quitada = false;
     return { dv, novo };
   }
@@ -122,7 +124,7 @@ const Dividas = (() => {
     const i = info(dv, chave);
     if (dv.tipo === 'unica') return `💸 ${dv.nome}: **${brl(dv.valorTotal)}**${dv.quitada ? ' (quitada)' : ''}`;
     const parcela = i.parcela ? `parcela ${i.parcela} de ${dv.totalParcelas}` : i.faltam ? `começa em ${nomeMes(dv.inicio)}` : 'terminou';
-    return `💳 ${dv.nome}: ${parcela} de **${brl(dv.valorParcela)}**${dv.cartao ? ' (no cartão)' : ''}${i.falta ? `, faltam ${brl(i.falta)}, termina em ${nomeMes(i.fim)}` : ''}`;
+    return `💳 ${dv.nome}: ${parcela} de **${brl(dv.valorParcela)}**${dv.pagamento ? ` (${dv.pagamento})` : dv.cartao ? ' (no cartão)' : ''}${i.falta ? `, faltam ${brl(i.falta)}, termina em ${nomeMes(i.fim)}` : ''}`;
   }
 
   /* ---------------- tela ---------------- */
@@ -143,6 +145,8 @@ const Dividas = (() => {
     const q = document.getElementById('lista-quitadas');
     q.innerHTML = fechadas.map(itemHtml).join('');
     document.getElementById('card-quitadas').hidden = !fechadas.length;
+    const formas = [...new Set((E.dividas || []).map((d) => d.pagamento).filter(Boolean))];
+    document.getElementById('dv-pagamentos').innerHTML = formas.map((f) => `<option value="${esc(f)}">`).join('');
   }
 
   function itemHtml(i) {
@@ -150,12 +154,14 @@ const Dividas = (() => {
     const unica = dv.tipo === 'unica';
     const pct = unica ? (dv.quitada ? 100 : 0) : Math.round(((dv.totalParcelas - i.faltam) / dv.totalParcelas) * 100);
     const linha1 = unica ? 'Valor único' : `${i.parcela ? `Parcela ${i.parcela} de ${dv.totalParcelas}` : i.faltam ? `Começa em ${nomeMes(dv.inicio)}` : `${dv.totalParcelas} parcelas`} · ${brl(dv.valorParcela)}/mês`;
-    const extras = [dv.cartao ? 'no cartão' : '', dv.dia ? `vence dia ${dv.dia}` : '', dv.autor ? esc(dv.autor) : ''].filter(Boolean).join(' · ');
+    const extras = [dv.cartao && !dv.pagamento ? 'na minha fatura' : '', dv.dia ? `vence dia ${dv.dia}` : '', dv.autor ? esc(dv.autor) : ''].filter(Boolean).join(' · ');
     const linha2 = i.falta > 0 ? `Faltam ${brl(i.falta)}${i.fim ? ` · termina em ${nomeMes(i.fim)}` : ''}` : 'Quitada ✅';
     const podePagar = !unica && i.valorMes > 0 && !dv.cartao;
     return `<li class="divida">
       ${podePagar ? `<input type="checkbox" data-pagar-div="${dv.id}" ${i.paga ? 'checked' : ''} aria-label="Parcela deste mês paga">` : `<span class="emoji">${unica ? '💸' : '💳'}</span>`}
-      <div class="info"><b>${esc(dv.nome)}</b><small>${linha1}${extras ? ' · ' + extras : ''}</small>
+      <div class="info"><b>${esc(dv.nome)}</b>
+        <button class="etiqueta${dv.pagamento ? '' : ' vazia'}" data-pagamento-div="${dv.id}">💳 ${dv.pagamento ? esc(dv.pagamento) : 'como paga?'}</button>
+        <small>${linha1}${extras ? ' · ' + extras : ''}</small>
         <div class="mini-barra"><div style="width:${pct}%"></div></div><small>${linha2}</small></div>
       <div class="acoes">
         <button class="x" data-editar-div="${dv.id}" aria-label="Editar">✎</button>
@@ -202,6 +208,7 @@ const Dividas = (() => {
     $id('dv-valor-total').value = dv.valorTotal ?? '';
     $id('dv-dia').value = dv.dia ?? '';
     $id('dv-cartao').checked = !!dv.cartao;
+    $id('dv-pagamento').value = dv.pagamento || '';
     trocarTipo();
     f.scrollIntoView({ behavior: 'smooth' });
   }
@@ -218,6 +225,7 @@ const Dividas = (() => {
         : { nome, valorParcela: lerNum('dv-valor'), totalParcelas: lerNum('dv-total'), parcelaAtual: lerNum('dv-atual') || 1 };
       dados.dia = lerNum('dv-dia');
       dados.cartao = $id('dv-cartao').checked;
+      dados.pagamento = $id('dv-pagamento').value;
       const valido = unica ? dados.valorTotal > 0 : dados.valorParcela > 0 && dados.totalParcelas > 0 && dados.parcelaAtual <= dados.totalParcelas;
       if (!nome || !valido) { toast('Confere: nome, valor e parcelas (a parcela atual não pode passar do total).'); return; }
       const id = ev.target.dataset.editando;
@@ -235,6 +243,14 @@ const Dividas = (() => {
       const t = ev.target;
       const achaId = (k) => E.dividas.find((d) => d.id === t.dataset[k]);
       if (t.dataset.editarDiv) editar(achaId('editarDiv'));
+      else if (t.dataset.pagamentoDiv) {
+        const dv = achaId('pagamentoDiv');
+        const r = prompt(`Como você paga “${dv.nome}”? (ex.: cartão de painho, boleto, Nubank). Vazio para tirar.`, dv.pagamento || '');
+        if (r === null) return;
+        if (r.trim()) dv.pagamento = r.trim().slice(0, 40); else delete dv.pagamento;
+        salvarEstado();
+        toast(r.trim() ? `Anotado: ${dv.nome} no ${r.trim()}.` : 'Forma de pagamento removida.');
+      }
       else if (t.dataset.quitarDiv) {
         const dv = achaId('quitarDiv');
         if (!confirm(`Marcar “${dv.nome}” como quitada?`)) return;

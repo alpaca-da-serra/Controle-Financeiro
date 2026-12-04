@@ -180,8 +180,10 @@
         </div>
         <div class="linha-form">
           <input id="dv-dia" inputmode="numeric" placeholder="Vence dia (opcional)">
-          <label class="toggle"><input id="dv-cartao" type="checkbox"> no cartão</label>
+          <label class="toggle"><input id="dv-cartao" type="checkbox"> na minha fatura</label>
         </div>
+        <input id="dv-pagamento" placeholder="Paga como? (ex.: cartão de painho, boleto)" maxlength="40" list="dv-pagamentos">
+        <datalist id="dv-pagamentos"></datalist>
         <button class="primario" type="submit">Salvar</button>
         <button id="dv-cancelar" type="button" class="botao-simples">Limpar</button>
       </form>
