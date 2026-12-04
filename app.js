@@ -623,6 +623,20 @@ function proximosVencimentos(dias = 7) {
 window.salvarApp = () => salvar();
 window.renderApp = () => render();
 
+/* ---------------- chave da IA por link ---------------- */
+// abrir o site com #chave=... salva a chave da IA (o que vem depois do # não sai do aparelho)
+(() => {
+  const m = location.hash.match(/[#&]chave=([^&]+)/);
+  if (!m) return;
+  const chave = decodeURIComponent(m[1]).trim();
+  history.replaceState(null, '', location.pathname + location.search);
+  if (!/^[\w.-]{20,}$/.test(chave)) return;
+  window.chaveDoLink = chave; // o login aplica de novo depois de baixar os dados da nuvem
+  E.ia = { ...E.ia, chave, modeloAuto: '' };
+  salvar();
+  setTimeout(() => toast('🔑 Chave da IA salva! Pode conversar no chat.'), 800);
+})();
+
 /* ---------------- início ---------------- */
 Dividas.ligar();
 $('#q-data').value = hojeISO();
