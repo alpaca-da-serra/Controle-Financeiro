@@ -152,6 +152,100 @@ function confirmarReceita(desc) {
   return { txt: `✅ ${r.desc} entrou: **+${brl(r.valor)}**. Agora é dinheiro de verdade.`, mexeu: true };
 }
 
+/* ---------------- apagar, zerar e editar ---------------- */
+// ações em massa esperam um "sim" na próxima mensagem
+let pendente = null; // { pergunta, executar: () => texto }
+
+const dataCurta = (iso) => iso.split('-').reverse().slice(0, 2).join('/');
+const linhaReceita = (r) => `💰 ${r.desc}: +${brl(r.valor)} (${dataCurta(r.data)}${r.prevista ? ', previsto' : ''})`;
+
+// procura gastos e receitas pelo que a pessoa citou (palavras, categoria, valor, data)
+function acharItens({ palavras = [], cat, valor, data, alvo }) {
+  const doMes = (x) => x.data.slice(0, 7) >= somaMesesISO(mesDeHoje(), -2); // até 2 meses para trás
+  const itens = [];
+  if (alvo !== 'receitas') for (const l of E.lancamentos) if (doMes(l)) itens.push({ tipo: 'lanc', obj: l, texto: Interpretador.norm(`${l.desc} ${catPorId(l.cat).nome}`) });
+  if (alvo !== 'lancamentos') for (const r of E.receitas) if (doMes(r)) itens.push({ tipo: 'receita', obj: r, texto: Interpretador.norm(`${r.desc} receita entrada`) });
+  const pontos = (i) => {
+    let p = 0;
+    for (const w of palavras) if (i.texto.split(' ').some((t) => t.startsWith(w))) p += 2;
+    if (cat && i.tipo === 'lanc' && i.obj.cat === cat) p += 2;
+    if (valor != null && Math.abs(i.obj.valor - valor) < 0.01) p += 3;
+    if (data && i.obj.data === data) p += 1;
+    return p;
+  };
+  const precisa = (palavras.length ? 2 : 0) || (cat ? 2 : 0) || (valor != null ? 3 : 1);
+  return itens.map((i) => ({ ...i, p: pontos(i) })).filter((i) => i.p >= precisa)
+    .sort((a, b) => b.p - a.p || (b.obj.criado || 0) - (a.obj.criado || 0) || b.obj.data.localeCompare(a.obj.data));
+}
+function somaMesesISO(chave, n) { const [a, m] = chave.split('-').map(Number); return chaveMes(new Date(a, m - 1 + n, 1)); }
+
+function removerItem(i) {
+  if (i.tipo === 'lanc') { E.lancamentos = E.lancamentos.filter((x) => x !== i.obj); return `🗑️ Apagado: ${linhaLanc(i.obj)}`; }
+  if (i.tipo === 'receita') { E.receitas = E.receitas.filter((x) => x !== i.obj); return `🗑️ Apagado: ${linhaReceita(i.obj)}`; }
+  if (i.tipo === 'divida') { E.dividas = E.dividas.filter((x) => x !== i.obj); return `🗑️ Dívida apagada: ${i.obj.nome}`; }
+  if (i.tipo === 'fixo') { E.fixos = E.fixos.filter((x) => x !== i.obj); return `🗑️ Conta fixa removida: ${i.obj.nome}`; }
+  return '';
+}
+
+function apagarUm(busca) {
+  if (busca.alvo === 'dividas' || busca.alvo === 'fixos') {
+    const nome = busca.palavras.join(' ');
+    const obj = busca.alvo === 'dividas' ? Dividas.achar(nome)
+      : E.fixos.find((f) => Interpretador.norm(f.nome).includes(nome)) || Interpretador.acharFixo(nome, E.fixos);
+    if (!obj) return { txt: `Não achei “${nome}” ${busca.alvo === 'dividas' ? 'nas dívidas' : 'nas contas fixas'}.` };
+    return { txt: removerItem({ tipo: busca.alvo === 'dividas' ? 'divida' : 'fixo', obj }), mexeu: true };
+  }
+  const achados = acharItens(busca);
+  if (!achados.length) return { txt: 'Não achei esse item para apagar. Me fala com mais detalhe, tipo “apaga o ifood de 45 de ontem”.' };
+  const empate = achados.filter((x) => x.p === achados[0].p).length;
+  const txt = removerItem(achados[0]);
+  return { txt: txt + (empate > 1 ? `\n(Tinha ${empate} parecidos, apaguei o mais recente. Se era outro, me fala.)` : ''), mexeu: true };
+}
+
+// "zera toda a receita", "apaga todos os gastos do mês", "zera o mercado"
+function prepararApagarTudo({ alvo, cat, mes }) {
+  mes = mes || mesDeHoje();
+  const nomeMes = Dividas.nomeMes(mes);
+  let lista, oque, executar;
+  if (alvo === 'receitas') {
+    lista = E.receitas.filter((r) => r.data.startsWith(mes));
+    const tiraSalario = !!E.salario;
+    const partesTxt = [];
+    if (lista.length) partesTxt.push(`${lista.length} receita${lista.length === 1 ? '' : 's'} de ${nomeMes} (${brl(lista.reduce((s2, r) => s2 + r.valor, 0))})`);
+    if (tiraSalario) partesTxt.push(`o salário cadastrado (${brl(E.salario)})`);
+    oque = partesTxt.join(' e ');
+    if (!lista.length && !tiraSalario) return { txt: `Não tem receita em ${nomeMes} para apagar.` };
+    executar = () => { E.receitas = E.receitas.filter((r) => !r.data.startsWith(mes)); if (tiraSalario) { E.salario = null; preencherAjustes(); } return `🗑️ Receita de ${nomeMes} zerada.`; };
+  } else if (alvo === 'dividas') {
+    lista = E.dividas || [];
+    if (!lista.length) return { txt: 'Não tem dívida cadastrada.' };
+    oque = `todas as ${lista.length} dívidas`;
+    executar = () => { E.dividas = []; return '🗑️ Dívidas apagadas.'; };
+  } else {
+    lista = E.lancamentos.filter((l) => l.data.startsWith(mes) && (!cat || l.cat === cat));
+    if (!lista.length) return { txt: `Não tem gasto${cat ? ` de ${catPorId(cat).nome}` : ''} em ${nomeMes} para apagar.` };
+    oque = `${lista.length} gasto${lista.length === 1 ? '' : 's'}${cat ? ` de ${catPorId(cat).nome}` : ''} de ${nomeMes} (${brl(lista.reduce((s2, l) => s2 + l.valor, 0))})`;
+    executar = () => { const ids = new Set(lista.map((l) => l.id)); E.lancamentos = E.lancamentos.filter((l) => !ids.has(l.id)); return `🗑️ Apagados: ${oque}.`; };
+  }
+  pendente = { executar };
+  return { txt: `⚠️ Vou apagar ${oque}. Não tem volta. Confirma? Responde **sim** para apagar ou **não** para deixar como está.` };
+}
+
+// edição pedida pela IA: { id, valor, descricao, data, categoria }
+function editarItem(a) {
+  const l = E.lancamentos.find((x) => x.id === a.id);
+  const r = !l && E.receitas.find((x) => x.id === a.id);
+  const obj = l || r;
+  if (!obj) return '';
+  if (Number(a.valor) > 0) obj.valor = Math.round(Number(a.valor) * 100) / 100;
+  if (a.descricao) obj.desc = String(a.descricao).slice(0, 40);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(a.data || '')) obj.data = a.data;
+  if (l && CATEGORIAS.some((c) => c.id === a.categoria)) l.cat = a.categoria;
+  if (l && typeof a.cartao === 'boolean') l.cartao = a.cartao;
+  if (r && typeof a.prevista === 'boolean') r.prevista = a.prevista;
+  return `✏️ Corrigido: ${l ? linhaLanc(l) : linhaReceita(r)}`;
+}
+
 /* ---------------- respostas locais ---------------- */
 function responderLocal(intencoes) {
   const partes = [];
@@ -184,6 +278,15 @@ function responderLocal(intencoes) {
         E.meta = i.valor;
         preencherAjustes();
         partes.push(`Meta de guardar **${brl(i.valor)}** por mês. Vou te cobrar, viu?`);
+        break;
+      case 'apagar': {
+        const r = apagarUm(i);
+        partes.push(r.txt);
+        if (r.mexeu) mexeuNoMes = true;
+        break;
+      }
+      case 'apagarTudo':
+        partes.push(prepararApagarTudo(i).txt);
         break;
       case 'desfazer': {
         // apaga o último lançamento feito por quem está falando
@@ -294,7 +397,7 @@ function consultar({ sobre, cat }) {
     }
     default: {
       const c = conselho(d);
-      return `Resumo de ${agora.toLocaleDateString('pt-BR', { month: 'long' })}:\n• Receita: ${d.renda ? brl(d.renda) : 'não informada'}\n• Salário: ${d.salarioMes ? brl(d.salarioMes) : 'não informado'}${d.extrasRecebidas + d.extrasPrevistas ? `\n• Outras entradas: ${brl(d.extrasRecebidas + d.extrasPrevistas)}${d.extrasPrevistas ? ` (${brl(d.extrasPrevistas)} previsto)` : ''}` : ''}\n• Fixos e orçamentos: ${brl(d.totalFixos)}\n• Dia a dia: ${brl(d.variaveis)}${d.totalDividas ? `\n• Parcelas: ${brl(d.totalDividas)}` : ''}\n• Sobra: ${d.renda ? brl(d.renda - d.total) : '—'}\n\n${c.txt}`;
+      return `Resumo de ${agora.toLocaleDateString('pt-BR', { month: 'long' })}:\n• Receita: ${d.renda ? brl(d.renda) : 'não informada'}${d.extrasPrevistas ? ` (${brl(d.extrasPrevistas)} ainda vai entrar)` : ''}\n• Fixos e orçamentos: ${brl(d.totalFixos)}\n• Dia a dia: ${brl(d.variaveis)}${d.totalDividas ? `\n• Parcelas: ${brl(d.totalDividas)}` : ''}\n• Sobra: ${d.renda ? brl(d.renda - d.total) : '—'}\n\n${c.txt}`;
     }
   }
 }
@@ -304,7 +407,7 @@ const API = 'https://generativelanguage.googleapis.com/v1beta';
 
 function contextoIA() {
   const d = dadosMes(mesDeHoje());
-  const ultimos = [...E.lancamentos].slice(-15).map((l) =>
+  const ultimos = [...E.lancamentos].filter((l) => l.data >= somaMesesISO(mesDeHoje(), -1)).slice(-40).map((l) =>
     `${l.id} | ${l.data} | ${brl(l.valor)} | ${l.cat} | ${l.desc || '-'}${l.cartao ? ' | cartão' : ''}`).join('\n');
   return [
     `Hoje é ${new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })} (${hojeISO()}).`,
@@ -312,9 +415,10 @@ function contextoIA() {
     `Gastos fixos deste mês:\n${d.fixos.map((f) => `- ${f.nome}: ${f.valorMes == null ? 'valor não definido' : brl(f.valorMes)}${f.gasto ? ` (lançado até agora: ${brl(f.gasto)})` : ''}${f.pago ? ' [pago]' : ''}`).join('\n')}`,
     `Totais do mês (antes das ações desta mensagem): fixos e orçamentos ${brl(d.totalFixos)}, dia a dia ${brl(d.variaveis)}, no cartão ${brl(d.noCartao)}, total ${brl(d.total)}, receita do mês (salário + todas as entradas) ${brl(d.renda)}${d.renda ? `, sobra ${brl(d.renda - d.total)}` : ''}.`,
     `Por categoria no mês: ${Object.entries(d.porCat).map(([k, v]) => `${k} ${brl(v)}`).join(', ') || 'nada ainda'}.`,
-    `Últimos lançamentos (id | data | valor | categoria | descrição):\n${ultimos || 'nenhum'}`,
-    `Entradas anotadas neste mês: ${dadosMes(mesDeHoje()).receitas.map((r) => `${r.desc} ${brl(r.valor)} em ${r.data}${r.prevista ? ' (previsto)' : ' (recebido)'}${r.salario ? ' [salário]' : ''}`).join('; ') || 'nenhuma'}.`,
-    `Dívidas e parcelas:\n${(E.dividas || []).map((dv) => '- ' + Dividas.descrever(dv).replace(/\*\*/g, '')).join('\n') || 'nenhuma'}`,
+    `Gastos deste mês e do anterior (id | data | valor | categoria | descrição):\n${ultimos || 'nenhum'}`,
+    `Receitas anotadas neste mês (id | data | valor | descrição):\n${dadosMes(mesDeHoje()).receitas.map((r) => `${r.id} | ${r.data} | ${brl(r.valor)} | ${r.desc}${r.prevista ? ' (previsto)' : ' (recebido)'}${r.salario ? ' [salário]' : ''}`).join('\n') || 'nenhuma'}`,
+    `Dívidas e parcelas (id | descrição):\n${(E.dividas || []).map((dv) => `${dv.id} | ` + Dividas.descrever(dv).replace(/\*\*/g, '')).join('\n') || 'nenhuma'}`,
+    `Ids das contas fixas: ${E.fixos.map((f) => `${f.nome} = ${f.id}`).join('; ')}.`,
     `Vencimentos próximos: ${proximosVencimentos(7).map((v) => `${v.nome} dia ${v.dia}${v.atrasada ? ' (atrasada)' : ''}`).join(', ') || 'nenhum'}.`,
     `O que você já aprendeu sobre o jeito dela: ${E.memoria.length ? E.memoria.join('; ') : 'nada ainda'}.`,
   ].join('\n\n');
@@ -339,7 +443,10 @@ O que você pode fazer, sempre por meio de "acoes":
   Categorias válidas: ${CATEGORIAS.map((c) => c.id).join(', ')}. "cartao" é true se foi no cartão de crédito. Data padrão: hoje.
 - Ajustar conta fixa do mês (condomínio, luz, internet...) ou criar uma nova: {"tipo":"fixo","nome":"Energia","valor":180,"pago":true}
 - Definir o salário FIXO mensal (só quando ela disser quanto é o salário dela, ex.: "meu salário é 6500"): {"tipo":"salario","valor":6500}   Definir meta de guardar: {"tipo":"meta","valor":500}
-- Apagar um lançamento: {"tipo":"apagar","id":"<id da lista>"}
+- Apagar UM item (gasto, receita, dívida ou conta fixa) pelo id das listas abaixo: {"tipo":"apagar","id":"<id>"}
+- Corrigir um gasto ou receita: {"tipo":"editar","id":"<id>","valor":45,"descricao":"iFood","data":"AAAA-MM-DD","categoria":"comida"} (mande só o que muda)
+- Apagar/zerar TUDO de um tipo no mês ("zera a receita", "apaga todos os gastos", "zera o mercado"): {"tipo":"apagar_tudo","alvo":"receitas|lancamentos|dividas","mes":"AAAA-MM","categoria":"mercado"}
+  O app pede confirmação sozinho para apagar_tudo: não diga que já apagou, diga que precisa do "sim" dela.
 - Dinheiro ENTRANDO, de qualquer fonte (entrou, caiu, recebi, pingou, vai entrar, me pagaram, Pix, vendi, reembolso, freela, 13º...): {"tipo":"receita","valor":1500,"descricao":"Freela","data":"AAAA-MM-DD","prevista":true,"salario":false}
   TUDO que ela disser que entrou vira "receita", nunca "salario". Se o dinheiro que entrou for o salário ou parte dele (adiantamento), use "salario":true (assim não soma em dobro com o salário cadastrado).
   "prevista" é true quando ainda não entrou (vai entrar, vão me pagar, dia futuro). Confirmar que uma prevista entrou: {"tipo":"receita_recebida","descricao":"Freela"}
@@ -359,9 +466,24 @@ DADOS ATUAIS
 ${contextoIA()}`;
 }
 
+// traduz o erro do Google para algo que dá para resolver
+function motivoErroGemini(status, corpo) {
+  let info = {};
+  try { info = JSON.parse(corpo).error || {}; } catch { /* corpo não é JSON */ }
+  const txt = `${info.status || ''} ${info.message || ''} ${JSON.stringify(info.details || '')}`;
+  if (/API_KEY_INVALID|API key not valid|API_KEY_/i.test(txt)) return 'chave';
+  if (/SERVICE_DISABLED|has not been used|is disabled|API_KEY_SERVICE_BLOCKED|referer|referrer/i.test(txt)) return 'permissao';
+  if (status === 429 || /RESOURCE_EXHAUSTED|quota/i.test(txt)) return 'limite';
+  if (/location is not supported|FAILED_PRECONDITION/i.test(txt)) return 'regiao';
+  if (status === 404 || /model.*(not found|not supported)|is not found for API version/i.test(txt)) return 'modelo';
+  if (status === 401 || status === 403) return 'permissao';
+  if (status >= 500) return 'fora';
+  return 'http';
+}
+
 async function escolherModelo() {
   const r = await fetch(`${API}/models?pageSize=100`, { headers: { 'x-goog-api-key': E.ia.chave } });
-  if (!r.ok) throw new Error('chave');
+  if (!r.ok) { const e = new Error(motivoErroGemini(r.status, await r.text())); e.detalhe = `código ${r.status}`; throw e; }
   const { models = [] } = await r.json();
   const ok = models.filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')
     && /flash/.test(m.name) && !/(image|tts|audio|live|embedding|thinking)/.test(m.name));
@@ -389,14 +511,18 @@ async function chamarGemini(texto, tentativa = 0) {
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': E.ia.chave },
     body: JSON.stringify(corpo),
   });
-  if ((r.status === 404 || r.status === 400) && !E.ia.modelo && tentativa === 0) {
-    const erro = await r.text();
-    if (r.status === 404 || /model/i.test(erro)) { await escolherModelo(); return chamarGemini(texto, 1); }
-    throw new Error('http ' + r.status);
+  if (!r.ok) {
+    const corpoErro = await r.text();
+    const motivo = motivoErroGemini(r.status, corpoErro);
+    // modelo sumiu ou mudou de nome: escolhe outro sozinho e tenta de novo
+    if (motivo === 'modelo' && !E.ia.modelo && tentativa === 0) { await escolherModelo(); return chamarGemini(texto, 1); }
+    // Google sobrecarregado: espera um pouco e tenta mais uma vez
+    if (motivo === 'fora' && tentativa === 0) { await new Promise((ok) => setTimeout(ok, 1500)); return chamarGemini(texto, 1); }
+    const e = new Error(motivo);
+    e.detalhe = `código ${r.status}`;
+    console.warn('Gemini', r.status, corpoErro);
+    throw e;
   }
-  if (r.status === 429) throw new Error('limite');
-  if (r.status === 400 || r.status === 401 || r.status === 403) throw new Error('chave');
-  if (!r.ok) throw new Error('http ' + r.status);
   const json = await r.json();
   const bruto = json.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
   const limpo = bruto.replace(/^```(?:json)?\s*|\s*```$/g, '');
@@ -444,8 +570,15 @@ function executarAcoesIA(acoes) {
       feitos.push(r.txt);
       if (r.mexeu) mexeu = true;
     } else if (a.tipo === 'apagar' && a.id) {
-      const l = E.lancamentos.find((x) => x.id === a.id);
-      if (l) { E.lancamentos = E.lancamentos.filter((x) => x !== l); feitos.push(`🗑️ Apagado: ${linhaLanc(l)}`); mexeu = true; }
+      const achado = [['lanc', E.lancamentos], ['receita', E.receitas], ['divida', E.dividas || []], ['fixo', E.fixos]]
+        .map(([tipo, lista]) => ({ tipo, obj: lista.find((x) => x.id === a.id) })).find((x) => x.obj);
+      if (achado) { feitos.push(removerItem(achado)); mexeu = true; }
+    } else if (a.tipo === 'apagar_tudo' && ['receitas', 'lancamentos', 'dividas'].includes(a.alvo)) {
+      const cat = CATEGORIAS.some((c) => c.id === a.categoria) ? a.categoria : undefined;
+      feitos.push(prepararApagarTudo({ alvo: a.alvo, cat, mes: /^\d{4}-\d{2}$/.test(a.mes || '') ? a.mes : undefined }).txt);
+    } else if (a.tipo === 'editar' && a.id) {
+      const t = editarItem(a);
+      if (t) { feitos.push(t); mexeu = true; }
     }
   }
   salvar();
@@ -460,26 +593,39 @@ function aprender(memoria) {
   if (E.memoria.length > 20) E.memoria = E.memoria.slice(-20);
 }
 
+const MOTIVOS_IA = {
+  chave: 'A chave da IA não é válida. Em Ajustes, cole de novo a chave do Google AI Studio (aistudio.google.com/apikey), inteira e sem espaços. Atenção: a chave do Firebase não serve',
+  permissao: 'Essa chave não tem permissão para usar o Gemini. Crie uma chave nova em aistudio.google.com/apikey e cole em Ajustes',
+  limite: 'A IA grátis bateu o limite por agora. Daqui a pouco volta',
+  modelo: 'Não achei um modelo de IA disponível para essa chave. Deixe o campo Modelo vazio em Ajustes',
+  regiao: 'O Google não liberou a IA grátis para essa conta/região',
+  fora: 'A IA do Google está sobrecarregada agora. Tenta de novo em alguns minutos',
+};
+
 /* ---------------- envio ---------------- */
 async function enviar(texto) {
   texto = texto.trim();
   if (!texto || pensando) return;
   addMsg('eu', texto);
   let resposta;
+  // resposta a um pedido de confirmação ("zera toda a receita" → "sim")
+  if (pendente) {
+    const p = pendente;
+    pendente = null;
+    const t = Interpretador.norm(texto);
+    if (/^(sim|s|ss|pode|pode sim|pode apagar|confirmo|confirma|confirmado|isso|ok|bora|manda|apaga|apaga sim|zera|claro)\b/.test(t)) {
+      addMsg('ia', p.executar() + '\n' + statusMes());
+      salvar(); render();
+      return;
+    }
+    if (/^(nao|n|cancela|deixa|esquece|melhor nao)\b/.test(t)) {
+      addMsg('ia', 'Beleza, não apaguei nada. 😮‍💨');
+      return;
+    }
+  }
   if (E.ia.chave && navigator.onLine !== false) {
-    pensando = true; /* lembrete do dia: vencimentos de hoje, amanhã ou atrasados (id fixo para não duplicar entre aparelhos) */
-function lembreteDoDia() {
-  const id = 'lembrete-' + hojeISO();
-  if (E.chat.some((m) => m.id === id)) return;
-  const v = proximosVencimentos(1);
-  if (!v.length) return;
-  const linhas = v.map((x) => `• ${x.atrasada ? '⚠️ atrasada: ' : x.dias === 0 ? 'hoje: ' : 'amanhã: '}${x.nome}${x.valor != null ? ` (${brl(x.valor)})` : ''}`);
-  E.chat.push({ id, de: 'ia', txt: `⏰ Lembrete do dia:\n${linhas.join('\n')}\n\nQuando pagar, me fala “paguei …” que eu risco da lista.`, quando: Date.now() });
-  salvar();
-}
-window.lembreteDoDia = lembreteDoDia;
-lembreteDoDia();
-renderChat();
+    pensando = true;
+    renderChat();
     try {
       const r = await chamarGemini(texto);
       const { feitos, mexeu } = executarAcoesIA(r.acoes);
@@ -488,12 +634,11 @@ renderChat();
       if (feitos.length) resposta += `\n\n${feitos.join('\n')}`;
       if (mexeu) resposta += `\n${statusMes()}`;
     } catch (e) {
-      const motivo = {
-        limite: 'A IA grátis bateu o limite por agora',
-        chave: 'A chave da IA não funcionou (confere em Ajustes)',
-        modelo: 'Não achei um modelo de IA disponível para essa chave',
-      }[e.message] || 'Fiquei sem falar com a IA';
-      resposta = `(${motivo}, então respondi no modo simples.)\n\n` + responderLocal(Interpretador.interpretar(texto, { fixos: E.fixos }));
+      console.warn('IA falhou', e);
+      const motivo = MOTIVOS_IA[e.message] || (e instanceof TypeError && /fetch|network|load/i.test(e.message)
+        ? 'Não consegui conectar na IA (internet fraca?)'
+        : `A IA deu um erro inesperado${e.detalhe ? ` (${e.detalhe})` : `: ${String(e.message).slice(0, 60)}`}`);
+      resposta = `(${motivo}. Respondi no modo simples.)\n\n` + responderLocal(Interpretador.interpretar(texto, { fixos: E.fixos }));
     } finally {
       pensando = false;
     }
@@ -543,3 +688,29 @@ $('#b-esquecer').onclick = () => {
 document.querySelector('[data-aba="conversa"]').addEventListener('click', () => renderChat());
 
 renderChat();
+
+/* lembrete do dia: vencimentos de hoje, amanhã ou atrasados (id fixo para não duplicar entre aparelhos) */
+function lembreteDoDia() {
+  const id = 'lembrete-' + hojeISO();
+  if (E.chat.some((m) => m.id === id)) return;
+  const v = proximosVencimentos(1);
+  if (!v.length) return;
+  const linhas = v.map((x) => `• ${x.atrasada ? '⚠️ atrasada: ' : x.dias === 0 ? 'hoje: ' : 'amanhã: '}${x.nome}${x.valor != null ? ` (${brl(x.valor)})` : ''}`);
+  E.chat.push({ id, de: 'ia', txt: `⏰ Lembrete do dia:\n${linhas.join('\n')}\n\nQuando pagar, me fala “paguei …” que eu risco da lista.`, quando: Date.now() });
+  salvar();
+}
+window.lembreteDoDia = lembreteDoDia;
+lembreteDoDia();
+renderChat();
+
+// ao salvar Ajustes com chave, testa na hora se a IA responde (para não descobrir só no chat)
+$('#form-ajustes').addEventListener('submit', async () => {
+  if (!E.ia.chave) return;
+  try {
+    E.ia.modeloAuto = '';
+    const modelo = E.ia.modelo || await escolherModelo();
+    toast(`✅ IA conectada (${modelo}). Pode conversar à vontade.`);
+  } catch (e) {
+    toast(`⚠️ ${MOTIVOS_IA[e.message] || 'A IA não respondeu' + (e.detalhe ? ` (${e.detalhe})` : '')}.`);
+  }
+});

@@ -241,10 +241,9 @@ function render() {
   $('.conselheiro').className = 'card conselheiro ' + c.nivel;
 
   // resumo
-  $('#r-salario').textContent = d.salarioMes ? brl(d.salarioMes) : 'definir';
-  $('#r-salario').classList.toggle('positivo', !!d.salarioMes);
-  $('#linha-extras').hidden = !(d.extrasRecebidas + d.extrasPrevistas);
-  $('#r-extras').innerHTML = brl(d.extrasRecebidas + d.extrasPrevistas) + (d.extrasPrevistas ? `<small>${brl(d.extrasPrevistas)} ainda vai entrar</small>` : '');
+  // receita é uma coisa só: salário + tudo que entrou ou vai entrar
+  const aEntrar = d.extrasPrevistas + (d.salarioAnotado ? Math.max((E.salario || 0) - d.salarioAnotado, 0) : 0);
+  $('#r-renda').innerHTML = d.renda ? brl(d.renda) + (aEntrar ? `<small>${brl(aEntrar)} ainda vai entrar</small>` : '') : 'definir';
   const salarioLinha = E.salario && d.salarioAnotado < E.salario
     ? `<li class="${d.salarioAnotado ? '' : 'prevista'}"><span>💼</span>
       <div class="info"><b>${d.salarioAnotado ? 'Resto do salário' : 'Salário (todo mês)'}</b><small>${d.salarioAnotado ? `de ${brl(E.salario)} · ainda vai entrar` : 'previsto · valor em Ajustes'}</small></div>
