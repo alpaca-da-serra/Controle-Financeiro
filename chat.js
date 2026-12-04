@@ -477,28 +477,53 @@ function motivoErroGemini(status, corpo) {
   if (/location is not supported|FAILED_PRECONDITION/i.test(txt)) return 'regiao';
   if (status === 404 || /model.*(not found|not supported)|is not found for API version/i.test(txt)) return 'modelo';
   if (status === 401 || status === 403) return 'permissao';
-  if (status >= 500) return 'fora';
+  if (status >= 500 || corpo === 'timeout') return 'fora';
   return 'http';
 }
 
-async function escolherModelo() {
-  const r = await fetch(`${API}/models?pageSize=100`, { headers: { 'x-goog-api-key': E.ia.chave } });
+// modelos rápidos, em ordem de preferência (os que não existirem são pulados sozinhos)
+const MODELOS_RAPIDOS = ['gemini-3.5-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite'];
+let modelosDaChave = null;
+
+async function listarModelos() {
+  if (modelosDaChave) return modelosDaChave;
+  const r = await fetch(`${API}/models?pageSize=200`, { headers: { 'x-goog-api-key': E.ia.chave } });
   if (!r.ok) { const e = new Error(motivoErroGemini(r.status, await r.text())); e.detalhe = `código ${r.status}`; throw e; }
   const { models = [] } = await r.json();
-  const ok = models.filter((m) => (m.supportedGenerationMethods || []).includes('generateContent')
-    && /flash/.test(m.name) && !/(image|tts|audio|live|embedding|thinking)/.test(m.name));
-  // prefere os estáveis e mais novos, sem "lite"
-  const nota = (m) => (/-latest$/.test(m.name) ? 3 : 0) + (/preview|exp/.test(m.name) ? -2 : 0) + (/lite/.test(m.name) ? -1 : 0)
-    + Number((m.name.match(/gemini-(\d+(?:\.\d+)?)/) || [0, 0])[1]);
-  ok.sort((a, b) => nota(b) - nota(a));
-  if (!ok.length) throw new Error('modelo');
-  E.ia.modeloAuto = ok[0].name.replace(/^models\//, '');
-  salvar();
-  return E.ia.modeloAuto;
+  const nomes = models.filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map((m) => m.name.replace(/^models\//, ''))
+    .filter((n) => /^gemini-.*flash/.test(n) && !/(image|tts|audio|live|embedding|thinking|transcribe|robotics|computer)/.test(n));
+  if (!nomes.length) throw new Error('modelo');
+  // preferidos primeiro; depois os outros "flash" (lite primeiro, que respondem mais rápido)
+  const extras = nomes.filter((n) => !MODELOS_RAPIDOS.includes(n)).sort((x, y) => (/lite/.test(y) - /lite/.test(x)) || y.localeCompare(x));
+  modelosDaChave = [...MODELOS_RAPIDOS.filter((n) => nomes.includes(n)), ...extras];
+  return modelosDaChave;
 }
 
-async function chamarGemini(texto, tentativa = 0) {
-  const modelo = E.ia.modelo || E.ia.modeloAuto || 'gemini-flash-latest';
+async function escolherModelo() {
+  const lista = await listarModelos();
+  return lista[0];
+}
+
+async function pedirAoModelo(modelo, corpo) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25000); // modelo lento demais: passa para o próximo
+  try {
+    return await fetch(`${API}/models/${encodeURIComponent(modelo)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': E.ia.chave },
+      body: JSON.stringify(corpo),
+      signal: ctrl.signal,
+    });
+  } catch (e) {
+    if (e.name === 'AbortError') return { ok: false, status: 504, text: async () => 'timeout' };
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function chamarGemini(texto) {
   const comNome = (m) => (m.de === 'eu' && m.autor ? `[${m.autor}] ${m.txt}` : m.txt);
   const historico = E.chat.slice(-13, -1).map((m) => ({ role: m.de === 'eu' ? 'user' : 'model', parts: [{ text: comNome(m) }] }));
   const corpo = {
@@ -506,27 +531,36 @@ async function chamarGemini(texto, tentativa = 0) {
     contents: [...historico, { role: 'user', parts: [{ text: quemSou() ? `[${quemSou()}] ${texto}` : texto }] }],
     generationConfig: { responseMimeType: 'application/json', temperature: 0.8 },
   };
-  const r = await fetch(`${API}/models/${encodeURIComponent(modelo)}:generateContent`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': E.ia.chave },
-    body: JSON.stringify(corpo),
-  });
-  if (!r.ok) {
+  // modelo escolhido em Ajustes manda; senão tenta o último que funcionou e depois os rápidos
+  let fila = E.ia.modelo ? [E.ia.modelo] : [E.ia.modeloAuto, ...MODELOS_RAPIDOS].filter(Boolean);
+  const tentados = new Set();
+  let ultimoErro = null;
+  for (let i = 0; i < fila.length && tentados.size < 4; i++) {
+    const modelo = fila[i];
+    if (tentados.has(modelo)) continue;
+    tentados.add(modelo);
+    const r = await pedirAoModelo(modelo, corpo);
+    if (r.ok) {
+      if (!E.ia.modelo && E.ia.modeloAuto !== modelo) { E.ia.modeloAuto = modelo; salvar(); }
+      const json = await r.json();
+      const bruto = json.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
+      const limpo = bruto.replace(/^```(?:json)?\s*|\s*```$/g, '');
+      try { return JSON.parse(limpo); } catch { return { resposta: bruto, acoes: [] }; }
+    }
     const corpoErro = await r.text();
     const motivo = motivoErroGemini(r.status, corpoErro);
-    // modelo sumiu ou mudou de nome: escolhe outro sozinho e tenta de novo
-    if (motivo === 'modelo' && !E.ia.modelo && tentativa === 0) { await escolherModelo(); return chamarGemini(texto, 1); }
-    // Google sobrecarregado: espera um pouco e tenta mais uma vez
-    if (motivo === 'fora' && tentativa === 0) { await new Promise((ok) => setTimeout(ok, 1500)); return chamarGemini(texto, 1); }
-    const e = new Error(motivo);
-    e.detalhe = `código ${r.status}`;
-    console.warn('Gemini', r.status, corpoErro);
-    throw e;
+    console.warn('Gemini', modelo, r.status, corpoErro);
+    ultimoErro = Object.assign(new Error(motivo), { detalhe: `código ${r.status}` });
+    // modelo inexistente, ocupado ou lento: tenta o próximo da lista
+    if (['modelo', 'fora', 'limite'].includes(motivo) && !E.ia.modelo) {
+      if (i === fila.length - 1) {
+        try { fila = [...fila, ...(await listarModelos())]; } catch (e) { throw e.message === 'modelo' ? ultimoErro : e; }
+      }
+      continue;
+    }
+    throw ultimoErro;
   }
-  const json = await r.json();
-  const bruto = json.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
-  const limpo = bruto.replace(/^```(?:json)?\s*|\s*```$/g, '');
-  try { return JSON.parse(limpo); } catch { return { resposta: bruto, acoes: [] }; }
+  throw ultimoErro || new Error('modelo');
 }
 
 function executarAcoesIA(acoes) {
@@ -708,6 +742,7 @@ $('#form-ajustes').addEventListener('submit', async () => {
   if (!E.ia.chave) return;
   try {
     E.ia.modeloAuto = '';
+    modelosDaChave = null;
     const modelo = E.ia.modelo || await escolherModelo();
     toast(`✅ IA conectada (${modelo}). Pode conversar à vontade.`);
   } catch (e) {

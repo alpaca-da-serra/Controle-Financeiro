@@ -132,6 +132,8 @@ function iniciar() {
     migrar();
     localStorage.setItem('grana-nuvem', user.uid);
     window.aoSalvar = enviar;
+    // chave da IA vinda de um link (#chave=...): vale para a casa toda
+    if (window.chaveDoLink) { E.ia = { ...(E.ia || {}), chave: window.chaveDoLink, modeloAuto: '' }; window.chaveDoLink = null; }
     salvar(); // envia o que faltar
     if (window.lembreteDoDia) window.lembreteDoDia();
     preencherAjustes();
