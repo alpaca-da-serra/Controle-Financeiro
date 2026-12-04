@@ -317,6 +317,14 @@ const Interpretador = (() => {
       return [{ tipo: 'receitaRecebida', desc: texto.trim().replace(/^(j[aá]\s+)?(caiu|entrou|recebi|chegou|pingou)\s+(o|a|os|as|meu|minha)?\s*/i, '') }];
     }
 
+    // nova conta fixa: "adiciona conta fixa academia 120", "nova conta fixa: escola 900"
+    if (/^(adiciona|adicionar|adicione|cria|criar|crie|nova|novo|inclui|incluir|inclua|cadastra|cadastrar|cadastre|coloca|coloque)\b/.test(t) && /\b(conta fixa|contas fixas|fixo|fixa|gasto fixo)\b/.test(t)) {
+      const num = t.match(NUM);
+      const nome = texto.trim().replace(/^\S+\s+/, '').replace(/\b(uma|um|a|o|nova|novo|conta fixa|contas fixas|gasto fixo|fixo|fixa|nos|nas|aos|de|com|valor|por mes|por mês|mensal|todo mes|todo mês|r\$)\b/gi, ' ')
+        .replace(/\d[\d.,]*\s*(reais)?/g, ' ').replace(/[:;,]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (nome) return [{ tipo: 'novoFixo', nome: nome.charAt(0).toUpperCase() + nome.slice(1), valor: num ? lerNumero(num) : null }];
+    }
+
     // apagar / zerar: "zera toda a receita", "apaga o ifood de ontem", "tira o freela da receita"
     const ap = interpretarApagar(t, hoje);
     if (ap) return [ap];

@@ -1,6 +1,6 @@
 // Service worker: deixa o app abrir mesmo sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo.
-const CACHE = 'financas-v11';
+const CACHE = 'financas-v12';
 const ARQUIVOS = ['./', 'index.html', 'style.css', 'app.js', 'interpretador.js', 'dividas.js', 'chat.js', 'nuvem.js', 'firebase-config.js', 'manifest.webmanifest',
   'vendor/firebase/firebase-app.js', 'vendor/firebase/firebase-auth.js', 'vendor/firebase/firebase-firestore.js',
   'icons/icon-64.png', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];

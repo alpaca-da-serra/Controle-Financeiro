@@ -15,8 +15,11 @@ service cloud.firestore {
     }
     match /casas/{casa} {
       allow read, write: if permitido();
-      match /{resto=**} {
-        allow read, write: if permitido();
+      // gastos, receitas, dívidas e contas fixas: nunca são apagados de verdade
+      // (o app marca como excluído e manda para a lixeira)
+      match /{colecao}/{id} {
+        allow read, create, update: if permitido();
+        allow delete: if permitido() && colecao in ['chat', 'backups'];
       }
     }
   }

@@ -285,6 +285,18 @@ function responderLocal(intencoes) {
         if (r.mexeu) mexeuNoMes = true;
         break;
       }
+      case 'novoFixo': {
+        const existe = E.fixos.find((f) => Interpretador.norm(f.nome) === Interpretador.norm(i.nome));
+        if (existe) {
+          if (i.valor != null) existe.valor = i.valor;
+          partes.push(`📌 “${existe.nome}” já era conta fixa${i.valor != null ? `; valor atualizado para **${brl(i.valor)}**` : ''}.`);
+        } else {
+          E.fixos.push({ id: uid(), nome: i.nome.slice(0, 40), valor: i.valor, ordem: Date.now(), criado: Date.now() });
+          partes.push(`📌 Nova conta fixa: **${i.nome}**${i.valor != null ? ` de ${brl(i.valor)} por mês` : ' (sem valor ainda, me fala quanto é)'}. Mais um boleto na família.`);
+        }
+        mexeuNoMes = true;
+        break;
+      }
       case 'apagarTudo':
         partes.push(prepararApagarTudo(i).txt);
         break;
@@ -442,6 +454,8 @@ O que você pode fazer, sempre por meio de "acoes":
 - Registrar gasto do dia a dia: {"tipo":"lancar","valor":50,"categoria":"mercado","descricao":"Mercado","data":"AAAA-MM-DD","cartao":false}
   Categorias válidas: ${CATEGORIAS.map((c) => c.id).join(', ')}. "cartao" é true se foi no cartão de crédito. Data padrão: hoje.
 - Ajustar conta fixa do mês (condomínio, luz, internet...) ou criar uma nova: {"tipo":"fixo","nome":"Energia","valor":180,"pago":true}
+- Mudar o valor de TODO mês de uma conta fixa: {"tipo":"fixo_valor","nome":"Internet","valor":130}   Renomear: {"tipo":"renomear_fixo","nome":"Internet","novo_nome":"Fibra Vivo"}
+  Excluir conta fixa: {"tipo":"apagar","id":"<id da conta fixa>"}
 - Definir o salário FIXO mensal (só quando ela disser quanto é o salário dela, ex.: "meu salário é 6500"): {"tipo":"salario","valor":6500}   Definir meta de guardar: {"tipo":"meta","valor":500}
 - Apagar UM item (gasto, receita, dívida ou conta fixa) pelo id das listas abaixo: {"tipo":"apagar","id":"<id>"}
 - Corrigir um gasto ou receita: {"tipo":"editar","id":"<id>","valor":45,"descricao":"iFood","data":"AAAA-MM-DD","categoria":"comida"} (mande só o que muda)
@@ -581,6 +595,11 @@ function executarAcoesIA(acoes) {
       ajustarFixo(f, valor > 0 ? valor : null, !!a.pago);
       feitos.push(`📌 ${f.nome}${valor > 0 ? `: ${brl(valor)}` : ''}${a.pago ? ' ✅ pago' : ''}`);
       mexeu = true;
+    } else if ((a.tipo === 'fixo_valor' || a.tipo === 'renomear_fixo') && a.nome) {
+      const alvo = Interpretador.norm(String(a.nome));
+      const f = E.fixos.find((x) => Interpretador.norm(x.nome) === alvo) || E.fixos.find((x) => Interpretador.norm(x.nome).includes(alvo));
+      if (f && a.tipo === 'fixo_valor' && valor > 0) { f.valor = valor; feitos.push(`📌 ${f.nome}: ${brl(valor)} todo mês`); mexeu = true; }
+      if (f && a.tipo === 'renomear_fixo' && a.novo_nome) { const antigo = f.nome; f.nome = String(a.novo_nome).slice(0, 40); feitos.push(`✏️ ${antigo} → ${f.nome}`); mexeu = true; }
     } else if (a.tipo === 'salario' && valor > 0) {
       E.salario = valor; preencherAjustes(); mexeu = true;
       feitos.push(`💰 Salário: ${brl(valor)}`);
