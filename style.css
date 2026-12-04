@@ -214,3 +214,5 @@ h2.sub { margin-top: 16px; }
 #sinc.offline { background: rgba(0,0,0,.25); padding: 1px 6px; border-radius: 99px; }
 .lista .info button.nome { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: inherit; text-align: left; }
 .botao-simples.mini { width: auto; padding: 6px 10px; font-size: .85rem; margin: 0; border: 1px solid var(--borda); border-radius: 8px; text-align: center; white-space: nowrap; }
+.lista .etiqueta { display: inline-block; margin: 2px 0; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--verde); background: var(--verde-claro); color: var(--texto); font: inherit; font-size: .78rem; }
+.lista .etiqueta.vazia { border-style: dashed; background: transparent; color: var(--suave); border-color: var(--borda); }

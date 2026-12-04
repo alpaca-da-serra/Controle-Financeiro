@@ -40,6 +40,8 @@ A aba **Dívidas** guarda compras parceladas, financiamentos e empréstimos. Dá
 - Parcelas fora do cartão entram no saldo do mês e podem ser marcadas como pagas, como as contas fixas.
 - O resumo mostra quanto você ainda deve no total e em que mês fica livre das parcelas, com uma dica do conselheiro.
 
+- Cada dívida tem uma etiqueta 💳 com a forma de pagamento em texto livre (ex.: “cartão de painho”, “boleto”). Toque na etiqueta para mudar, ou diga no chat: “o ar condicionado é no cartão de painho”. A opção “na minha fatura” continua dizendo se a parcela entra na fatura do seu cartão.
+
 ## Receitas (tudo o que entra) 💰
 
 - A **Receita** do mês é uma coisa só: o salário cadastrado + tudo o que entrou ou vai entrar (freela, Pix, vendas, reembolsos…). No Resumo ela aparece numa barra verde, ao lado da barra dos gastos.

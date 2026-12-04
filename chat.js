@@ -92,6 +92,31 @@ function registrarDivida(i) {
   return { txt, mexeu: true };
 }
 
+// "o ar condicionado é no cartão de painho", "muda o ar condicionado para o boleto"
+const FORMA_PAGAMENTO = '((?:cart[aã]o|boleto|carn[eê]|pix|conta|nubank|inter|itau|itaú|bradesco|santander|caixa|cr[eé]dito|d[eé]bito|dinheiro)(?=\\s|$).*)';
+const RE_PAGAMENTO = [
+  new RegExp(`^(?:o |a )?(.+?)\\s+(?:é |e |está |esta |tá |ta |fica |vai |foi |eh )?(?:no|na|pelo|pela)\\s+${FORMA_PAGAMENTO}$`, 'i'),
+  new RegExp(`^(?:muda|mude|troca|troque|coloca|coloque|passa|passe|bota|bote)\\s+(?:o |a )?(.+?)\\s+(?:para|pra|pro|no|na)\\s+(?:o |a )?${FORMA_PAGAMENTO}$`, 'i'),
+];
+function intencaoPagamento(texto) {
+  const t = texto.trim().replace(/[.!]+$/, '');
+  for (const re of RE_PAGAMENTO) {
+    const m = t.match(re);
+    if (m && !/\d/.test(m[1])) {
+      const dv = Dividas.achar(m[1]);
+      if (dv) return { dv, pagamento: m[2].trim() };
+    }
+  }
+  return null;
+}
+function definirPagamento(nome, pagamento) {
+  const dv = typeof nome === 'object' ? nome : Dividas.achar(nome);
+  if (!dv) return { txt: `Não achei “${nome}” nas dívidas.` };
+  const p = String(pagamento || '').trim().slice(0, 40);
+  if (p) dv.pagamento = p.charAt(0).toUpperCase() + p.slice(1); else delete dv.pagamento;
+  return { txt: p ? `💳 ${dv.nome} agora está como **${dv.pagamento}**.` : `💳 Tirei a forma de pagamento de ${dv.nome}.`, mexeu: true };
+}
+
 function pagarParcelaDe(nome) {
   const dv = Dividas.achar(nome);
   if (!dv) return { txt: `Não achei “${nome}” nas dívidas. Quer cadastrar? Ex.: “${nome}, parcela 3 de 10 de 250”.` };
@@ -468,6 +493,7 @@ O que você pode fazer, sempre por meio de "acoes":
 - Dívida parcelada (compra em X vezes, financiamento) ou atualizar uma existente pelo nome: {"tipo":"divida","nome":"Ar-condicionado","valorParcela":250,"totalParcelas":10,"parcelaAtual":3,"cartao":false,"dia":10}
   Dívida de valor único (empréstimo, dinheiro devido a alguém): {"tipo":"divida","nome":"Dívida com João","valorTotal":500}
   Compras parceladas vão para dívidas, não para "lancar". Se não souber em que parcela está, omita parcelaAtual (vale como 1ª parcela neste mês).
+- Forma de pagamento de uma dívida, texto livre ("cartão de painho", "boleto", "Nubank"): {"tipo":"pagamento_divida","nome":"Ar-condicionado","pagamento":"Cartão de painho"} (também aceito "pagamento" dentro de {"tipo":"divida",...})
 - Marcar a parcela deste mês como paga: {"tipo":"pagar_parcela","nome":"Ar-condicionado"}   Quitar dívida: {"tipo":"quitar","nome":"..."}
 - Dia de vencimento de conta fixa ou dívida: {"tipo":"vencimento","nome":"Condomínio","dia":10}
 Se ela citar um gasto sem valor, pergunte o valor e não registre. Nunca registre o mesmo gasto duas vezes.
@@ -610,9 +636,13 @@ function executarAcoesIA(acoes) {
       const num = (v) => (Number(v) > 0 ? Number(v) : undefined);
       const r = a.tipo === 'divida'
         ? registrarDivida({ nome: String(a.nome).slice(0, 40), valorParcela: num(a.valorParcela), totalParcelas: num(a.totalParcelas),
-          parcelaAtual: num(a.parcelaAtual), valorTotal: num(a.valorTotal), cartao: a.cartao, dia: num(a.dia) })
+          parcelaAtual: num(a.parcelaAtual), valorTotal: num(a.valorTotal), cartao: a.cartao, dia: num(a.dia), pagamento: a.pagamento })
         : a.tipo === 'pagar_parcela' ? pagarParcelaDe(a.nome) : a.tipo === 'quitar' ? quitarDivida(a.nome) : definirVencimento(a.nome, Number(a.dia));
       feitos.push(r.txt.split('\n\n')[0]);
+      if (r.mexeu) mexeu = true;
+    } else if (a.tipo === 'pagamento_divida' && a.nome) {
+      const r = definirPagamento(String(a.nome), a.pagamento);
+      feitos.push(r.txt);
       if (r.mexeu) mexeu = true;
     } else if (a.tipo === 'receita' && valor > 0) {
       const data = /^\d{4}-\d{2}-\d{2}$/.test(a.data || '') ? a.data : hojeISO();
@@ -691,12 +721,14 @@ async function enviar(texto) {
       const motivo = MOTIVOS_IA[e.message] || (e instanceof TypeError && /fetch|network|load/i.test(e.message)
         ? 'Não consegui conectar na IA (internet fraca?)'
         : `A IA deu um erro inesperado${e.detalhe ? ` (${e.detalhe})` : `: ${String(e.message).slice(0, 60)}`}`);
-      resposta = `(${motivo}. Respondi no modo simples.)\n\n` + responderLocal(Interpretador.interpretar(texto, { fixos: E.fixos }));
+      const pg = intencaoPagamento(texto);
+      resposta = `(${motivo}. Respondi no modo simples.)\n\n` + (pg ? definirPagamento(pg.dv, pg.pagamento).txt : responderLocal(Interpretador.interpretar(texto, { fixos: E.fixos })));
     } finally {
       pensando = false;
     }
   } else {
-    resposta = responderLocal(Interpretador.interpretar(texto, { fixos: E.fixos }));
+    const pg = intencaoPagamento(texto);
+    resposta = pg ? definirPagamento(pg.dv, pg.pagamento).txt : responderLocal(Interpretador.interpretar(texto, { fixos: E.fixos }));
   }
   addMsg('ia', resposta);
   mesAtual = new Date(); mesAtual.setDate(1);
