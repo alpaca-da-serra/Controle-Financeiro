@@ -60,7 +60,7 @@ function estadoInicial() {
     salario: null,
     meta: null,
     tom: 'sincero',
-    fixos: FIXOS_INICIAIS.map((f) => ({ id: uid(), ...f })),
+    fixos: FIXOS_INICIAIS.map((f, ordem) => ({ id: uid(), ordem, ...f })),
     meses: {},        // { 'AAAA-MM': { valores: {idFixo: n}, pagos: {idFixo: true} } }
     lancamentos: [],  // { id, data:'AAAA-MM-DD', valor, cat, desc, cartao }
     chat: [],         // { de: 'eu'|'ia', txt, quando }
@@ -348,7 +348,7 @@ function render() {
 
   // modelo de fixos
   $('#lista-fixos').innerHTML = E.fixos.map((f) => `
-    <li><div class="info"><b>${esc(f.nome)}</b>${f.cartao ? '<small>Fatura do cartão: compras lançadas “no cartão” entram aqui</small>' : f.cat ? '<small>Orçamento: os lançamentos dessa categoria entram aqui</small>' : ''}</div>
+    <li><div class="info"><button class="nome" data-renomear-fixo="${f.id}" aria-label="Mudar o nome">${esc(f.nome)} ✏️</button>${f.cartao ? '<small>Fatura do cartão: compras lançadas “no cartão” entram aqui</small>' : f.cat ? '<small>Orçamento: os lançamentos dessa categoria entram aqui</small>' : ''}</div>
       <button class="dia" data-dia-fixo="${f.id}">${f.dia ? `dia ${f.dia}` : 'vence?'}</button>
       <button class="valor ${f.valor == null ? 'definir' : ''}" data-editar="${f.id}">${f.valor == null ? 'definir' : brl(f.valor)}</button>
       <button class="x" data-remover-fixo="${f.id}" aria-label="Remover">×</button></li>`).join('');
@@ -487,9 +487,27 @@ document.body.addEventListener('click', (ev) => {
     if (r.trim() && !(dia >= 1 && dia <= 31)) { toast('Dia inválido. Calendário tem de 1 a 31, pelo menos por enquanto.'); return; }
     if (r.trim()) f.dia = dia; else delete f.dia;
     salvar(); render();
+  } else if (t.dataset.renomearFixo) {
+    const f = E.fixos.find((x) => x.id === t.dataset.renomearFixo);
+    const r = prompt('Novo nome da conta fixa:', f.nome);
+    if (r === null || !r.trim()) return;
+    f.nome = r.trim().slice(0, 40);
+    salvar(); render();
+    toast(`Agora se chama “${f.nome}”.`);
+  } else if (t.dataset.restaurar) {
+    const [k, id] = t.dataset.restaurar.split(':');
+    const item = window.Nuvem && window.Nuvem.restaurar(k, id);
+    if (item) { render(); renderSeguranca(); toast('Voltou! ♻️'); }
+  } else if (t.dataset.restaurarBackup) {
+    if (!confirm('Trazer de volta o que existia nesse backup e sumiu? Nada do que existe hoje será apagado.')) return;
+    t.disabled = true;
+    window.Nuvem.restaurarBackup(t.dataset.restaurarBackup)
+      .then((n) => { render(); renderSeguranca(true); toast(n ? `${n} registro${n > 1 ? 's' : ''} de volta. ♻️` : 'Nada tinha sumido: está tudo aqui.'); })
+      .catch((e) => { console.error(e); toast('Não consegui ler esse backup.'); })
+      .finally(() => { t.disabled = false; });
   } else if (t.dataset.removerFixo) {
     const f = E.fixos.find((x) => x.id === t.dataset.removerFixo);
-    if (!confirm(`Remover “${f.nome}” dos gastos fixos?`)) return;
+    if (!confirm(`Remover “${f.nome}” das contas fixas? (Fica na lixeira, em Ajustes, se precisar de volta.)`)) return;
     E.fixos = E.fixos.filter((x) => x !== f);
     salvar(); render();
   }
@@ -530,7 +548,7 @@ $('#form-fixo').onsubmit = (ev) => {
   const nome = $('#f-nome').value.trim();
   const v = lerValor($('#f-valor').value);
   if (!nome || Number.isNaN(v)) { toast('Confere o nome e o valor.'); return; }
-  E.fixos.push({ id: uid(), nome, valor: v });
+  E.fixos.push({ id: uid(), nome, valor: v, ordem: Date.now(), criado: Date.now() });
   salvar();
   ev.target.reset();
   render();
@@ -583,12 +601,20 @@ $('#b-import').onchange = async (ev) => {
   try {
     const novo = JSON.parse(await arq.text());
     if (!Array.isArray(novo.fixos) || !Array.isArray(novo.lancamentos)) throw new Error('formato');
-    if (!confirm('Substituir os dados deste aparelho pelo backup?')) return;
-    const chave = E.ia && E.ia.chave; // o backup não leva a chave da IA
-    E = { ...estadoInicial(), ...novo };
-    if (chave && !(E.ia && E.ia.chave)) E.ia = { ...(E.ia || {}), chave };
-    migrar(); salvar(); preencherAjustes(); render();
-    toast('Backup restaurado. Tudo de volta, inclusive as culpas.');
+    if (!confirm('Juntar esse backup com os dados de hoje? Só volta o que sumiu, nada é apagado.')) return;
+    let n;
+    if (window.Nuvem && window.aoSalvar) n = window.Nuvem.juntarBackup(novo);
+    else {
+      n = 0;
+      for (const k of ['lancamentos', 'receitas', 'dividas', 'fixos']) {
+        const ids = new Set(E[k].map((i) => i.id));
+        for (const i of novo[k] || []) if (i.id && !ids.has(i.id)) { E[k].push(i); n++; }
+      }
+      for (const k of ['salario', 'meta']) if (E[k] == null && novo[k] != null) E[k] = novo[k];
+      migrar(); salvar();
+    }
+    preencherAjustes(); render();
+    toast(n ? `Backup juntado: ${n} registro${n > 1 ? 's' : ''} de volta.` : 'Nada tinha sumido: está tudo aqui.');
   } catch {
     toast('Esse arquivo não parece um backup do Controle Financeiro.');
   } finally {
@@ -596,8 +622,10 @@ $('#b-import').onchange = async (ev) => {
   }
 };
 $('#b-zerar').onclick = () => {
-  if (!confirm('Apagar TODOS os dados? Com login, isso apaga para todo mundo da casa. Não tem volta (a não ser que você tenha backup).')) return;
+  if (!confirm('Apagar TODOS os gastos, receitas, dívidas e contas fixas? Com login, isso vale para todo mundo da casa. (Tudo vai para a lixeira, em Ajustes, e dá para restaurar.)')) return;
+  const ia = E.ia;
   E = estadoInicial();
+  E.ia = ia;
   salvar(); preencherAjustes(); render();
   toast('Tudo zerado. Vida nova, finanças novas.');
 };
@@ -622,6 +650,26 @@ function proximosVencimentos(dias = 7) {
 
 window.salvarApp = () => salvar();
 window.renderApp = () => render();
+
+/* ---------------- lixeira e backups (Ajustes) ---------------- */
+let backupsCarregados = false;
+function renderSeguranca(recarregarBackups = false) {
+  if (!window.Nuvem) return;
+  const itens = window.Nuvem.lixeira().slice(0, 60);
+  const descr = ({ k, item }) => k === 'lancamentos' ? `${item.desc || (CATEGORIAS.find((c) => c.id === item.cat) || {}).nome || 'Gasto'} · ${brl(item.valor)}`
+    : k === 'receitas' ? `${item.desc || 'Entrada'} · +${brl(item.valor)}` : item.nome || '—';
+  $('#lista-lixeira').innerHTML = itens.length ? itens.map((x) => `
+    <li><div class="info"><b>${esc(descr(x))}</b><small>${x.tipo}${x.item.excluidoEm ? ' · apagado em ' + new Date(x.item.excluidoEm).toLocaleDateString('pt-BR') : ''}${x.item.excluidoPor ? ' por ' + esc(x.item.excluidoPor) : ''}</small></div>
+      <button class="botao-simples mini" data-restaurar="${x.k}:${x.item.id}">Restaurar</button></li>`).join('') : '<li class="vazio">Lixeira vazia.</li>';
+  if (backupsCarregados && !recarregarBackups) return;
+  backupsCarregados = true;
+  window.Nuvem.listarBackups().then((lista) => {
+    $('#lista-backups').innerHTML = lista.length ? lista.map((b) => `
+      <li><div class="info"><b>${b.dia.split('-').reverse().join('/')}</b><small>${b.onde}${b.registros ? ` · ${b.registros.lancamentos} gastos, ${b.registros.receitas} receitas` : ''}</small></div>
+        <button class="botao-simples mini" data-restaurar-backup="${b.id}">Restaurar</button></li>`).join('') : '<li class="vazio">O primeiro backup é feito ao entrar com login.</li>';
+  }).catch(() => { $('#lista-backups').innerHTML = '<li class="vazio">Não consegui listar os backups agora.</li>'; });
+}
+document.querySelector('[data-aba="ajustes"]').addEventListener('click', () => renderSeguranca(true));
 
 /* ---------------- chave da IA por link ---------------- */
 // abrir o site com #chave=... salva a chave da IA (o que vem depois do # não sai do aparelho)

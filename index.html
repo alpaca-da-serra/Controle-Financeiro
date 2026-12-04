@@ -23,7 +23,15 @@
       <button id="b-trocar" class="botao-simples so-negado">Entrar com outro e-mail</button>
     </div>
   </div>
+  <div id="aviso-nuvem" role="alert" hidden>
+    <p></p>
+    <div class="botoes-aviso">
+      <button id="b-tentar" type="button">Tentar de novo</button>
+      <button id="b-fechar-aviso" type="button" aria-label="Fechar aviso">Ok</button>
+    </div>
+  </div>
   <header class="topo">
+    <span id="sinc" hidden></span>
     <div class="mes-nav">
       <button id="mes-ant" class="icone" aria-label="Mês anterior">‹</button>
       <h1 id="mes-titulo">—</h1>
@@ -235,9 +243,19 @@
         <button id="b-limpar-chat" class="botao-simples">Limpar histórico da conversa</button>
         <button id="b-esquecer" class="botao-simples">Esquecer o que aprendi sobre você</button>
       </div>
+      <div id="card-lixeira" class="card" hidden>
+        <h2>🗑️ Lixeira</h2>
+        <p class="nota">Tudo que for apagado (pelo chat, pelo × ou pelo “Apagar tudo”) fica aqui e pode voltar.</p>
+        <ul id="lista-lixeira" class="lista"></ul>
+      </div>
+      <div id="card-backups" class="card" hidden>
+        <h2>💾 Backups automáticos</h2>
+        <p class="nota">Todo dia o app guarda uma cópia na nuvem (últimos 14 dias) e outra neste aparelho. Restaurar só traz de volta o que sumiu, sem apagar nada do que existe hoje.</p>
+        <ul id="lista-backups" class="lista"><li class="vazio">Abra esta aba para carregar.</li></ul>
+      </div>
       <div class="card">
-        <h2>Backup</h2>
-        <p class="nota">Os dados ficam só neste aparelho. Faça backup de vez em quando (e antes de trocar de celular).</p>
+        <h2>Backup manual</h2>
+        <p class="nota">Baixe uma cópia de vez em quando (e antes de trocar de celular). Restaurar junta o arquivo com o que já existe, sem apagar nada.</p>
         <div class="botoes">
           <button id="b-export">Baixar backup (JSON)</button>
           <button id="b-csv">Planilha do mês (CSV)</button>

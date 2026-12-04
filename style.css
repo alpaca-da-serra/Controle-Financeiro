@@ -201,3 +201,16 @@ h2.sub { margin-top: 16px; }
 .form-mini { margin-top: 10px; }
 
 [hidden] { display: none !important; }
+
+/* aviso de falha ao salvar e status da nuvem */
+#aviso-nuvem { position: sticky; top: 0; z-index: 30; background: var(--vermelho); color: #fff; padding: 12px 14px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+#aviso-nuvem p { margin: 0 0 8px; font-weight: 600; line-height: 1.35; }
+#aviso-nuvem .botoes-aviso { display: flex; gap: 8px; }
+#aviso-nuvem button { flex: 1; border: 0; border-radius: 10px; padding: 10px; font: inherit; font-weight: 700; background: #fff; color: var(--vermelho); }
+#aviso-nuvem #b-fechar-aviso { flex: 0 0 auto; background: transparent; color: #fff; border: 1px solid #fff; }
+.topo { position: relative; }
+#sinc { position: absolute; right: 10px; bottom: 2px; font-size: .7rem; opacity: .9; color: #fff; }
+#sinc.erro { background: var(--vermelho); padding: 1px 6px; border-radius: 99px; opacity: 1; }
+#sinc.offline { background: rgba(0,0,0,.25); padding: 1px 6px; border-radius: 99px; }
+.lista .info button.nome { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: inherit; text-align: left; }
+.botao-simples.mini { width: auto; padding: 6px 10px; font-size: .85rem; margin: 0; border: 1px solid var(--borda); border-radius: 8px; text-align: center; white-space: nowrap; }

@@ -54,6 +54,17 @@ A aba **Dívidas** guarda compras parceladas, financiamentos e empréstimos. Dá
 - “zera toda a receita”, “zera o mercado”, “apaga todos os gastos do mês”: pede confirmação antes (responda **sim** ou **não**).
 - Com a IA ligada, também dá para corrigir: “o ifood de ontem foi 52, não 45”.
 
+## Seus dados estão protegidos 🛡️
+
+- Cada gasto, receita, dívida e conta fixa é um documento próprio no Firestore (`casas/principal/<tipo>/<id>`). Ao salvar ou editar, só aquele registro é gravado.
+- Ao abrir o app, o que está no celular e o que está na nuvem são **mesclados** registro a registro (vale o mais recente). O que só existia no celular é enviado.
+- Sem internet tudo continua funcionando; o que ficou na fila sobe quando a conexão volta (aparece “📴 sem internet · N na fila” no topo).
+- Se a nuvem recusar uma gravação, aparece um **aviso vermelho** com “Tentar de novo”. Nada é perdido: está guardado no aparelho.
+- Apagar nunca apaga de verdade: o registro é marcado como excluído e vai para a **Lixeira** (Ajustes), onde dá para restaurar.
+- **Backup automático** todo dia: na nuvem (últimos 14 dias) e no aparelho. Restaurar só traz de volta o que sumiu.
+- A cada abertura o app confere se a quantidade de registros diminuiu e avisa se isso acontecer.
+- Recomendado: cole o `firestore.rules` atualizado no Firebase (Firestore → Regras), trocando os e-mails. Ele proíbe apagar registros de verdade, até por engano.
+
 ## Vencimentos e lembretes ⏰
 
 Contas fixas e parcelas podem ter dia de vencimento: pelo botão “vence?” na aba Fixos, pelo formulário de dívidas ou falando `condomínio vence dia 10`. O Resumo mostra o que vence nos próximos 7 dias, e quando algo vence hoje, amanhã ou está atrasado, o conselheiro deixa um lembrete na conversa.
